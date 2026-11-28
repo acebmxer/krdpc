@@ -3,17 +3,27 @@
 xfreerdp has no option to remember its window and says nothing about its size when it ends,
 so krdpc looks at the window while the session runs (through the X11 display, which on a
 Wayland desktop is Xwayland) and keeps the last size and maximized state it saw.
-FreeRDP's SDL client opens a native Wayland window that cannot be read this way.
+
+FreeRDP's SDL client opens a native Wayland window that cannot be read from outside. It does
+log every size it asks the remote computer for, but only at the debug level (checked with
+FreeRDP 3.33.1: a log filter for just that channel does not work), so for it krdpc asks for
+debug output and reads those lines. Its window cannot be read as maximized, only by size.
 """
 
 import ctypes
 import ctypes.util
+import re
 from dataclasses import dataclass
 
 from krdpc.profile import Profile
 
 # A window smaller than this is a splash or a progress box, not the session.
 _MINIMUM = 200
+
+# What makes the SDL client print the size lines, and the line that carries the size.
+SDL_LOG_OPTION = "/log-level:DEBUG"
+_DEBUG_LINE = "[DEBUG]"
+_LAYOUT_SIZE = re.compile(r"\[disp_send_display_control_monitor_layout_pdu\].* W/H=(\d+)x(\d+)")
 
 # Options that already decide the window's size or position: the user's own, kept.
 _SIZE_OPTIONS = ("/size:", "/w:", "/h:", "+workarea", "-workarea", "/workarea", "+multimon")
@@ -29,6 +39,22 @@ class SessionWindow:
 
     def usable(self) -> bool:
         return self.width >= _MINIMUM and self.height >= _MINIMUM
+
+
+def is_debug_line(line: str) -> bool:
+    """True for a line printed only because `SDL_LOG_OPTION` was asked for."""
+    return _DEBUG_LINE in line
+
+
+def layout_size(line: str) -> SessionWindow | None:
+    """The window size in an SDL client's "monitor layout" log line, or None for any other line."""
+    found = _LAYOUT_SIZE.search(line)
+    return SessionWindow(int(found.group(1)), int(found.group(2))) if found else None
+
+
+def sdl_log_arguments(extra: list[str]) -> list[str]:
+    """The option that makes the SDL client report its window size, unless the user set logging."""
+    return [] if any(arg.startswith("/log-") for arg in extra) else [SDL_LOG_OPTION]
 
 
 def window_arguments(profile: Profile, window: SessionWindow | None, extra: list[str]) -> list[str]:

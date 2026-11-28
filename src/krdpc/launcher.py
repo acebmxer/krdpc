@@ -15,7 +15,15 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signa
 from krdpc.certificate import parse_certificate
 from krdpc.command import CommandError, build_command
 from krdpc.profile import Profile
-from krdpc.sessionwindow import SessionWindow, read_session_window, window_arguments
+from krdpc.sessionwindow import (
+    SDL_LOG_OPTION,
+    SessionWindow,
+    is_debug_line,
+    layout_size,
+    read_session_window,
+    sdl_log_arguments,
+    window_arguments,
+)
 from krdpc.store import ProfileStore
 
 # Exit codes that mean the session simply ended: 0 success, 2 logged off,
@@ -131,12 +139,16 @@ def wsl_sdl_arguments(command: list[str], profile: Profile) -> list[str]:
 
 
 def remembered_window_arguments(
-    command: list[str], profile: Profile, window: SessionWindow | None
+    command: list[str], profile: Profile, window: SessionWindow | None, sdl: bool = False
 ) -> list[str]:
-    """`command` with the options that open the window as it was last left (before the extras)."""
+    """`command` with the options that open the window as it was last left (before the extras).
+
+    For the SDL client, whose window cannot be read from outside, also the option that makes it
+    print the sizes it asks for (`SDL_LOG_OPTION`)."""
     split = len(command) - len(_extra_arguments(profile))
     own, extra = command[:split], command[split:]
-    return [*own, *window_arguments(profile, window, extra), *extra]
+    log = sdl_log_arguments(extra) if sdl else []
+    return [*own, *window_arguments(profile, window, extra), *log, *extra]
 
 
 def _extra_arguments(profile: Profile) -> list[str]:
@@ -236,6 +248,8 @@ class _Run:
         self.started_at = time.monotonic()
         self.window: SessionWindow | None = None  # the last size seen while it ran
         self.watcher: QTimer | None = None
+        self.reads_sizes = False  # the SDL client was asked to log its window sizes
+        self.unfinished = ""  # the start of a log line whose end has not arrived
 
 
 class Launcher(QObject):
@@ -313,11 +327,13 @@ class Launcher(QObject):
         except CommandError as error:
             self.failed.emit(profile.id, str(error))
             return
-        if os.path.basename(executable) in SDL_NAMES:
-            if self._under_wsl():
-                command = wsl_sdl_arguments(command, profile)
-        elif self._remembering_windows():
-            command = remembered_window_arguments(command, profile, self._recall_window(profile))
+        sdl = os.path.basename(executable) in SDL_NAMES
+        if sdl and self._under_wsl():
+            command = wsl_sdl_arguments(command, profile)
+        if self._remembering_windows():
+            command = remembered_window_arguments(
+                command, profile, self._recall_window(profile), sdl
+            )
         if profile.before_command:
             self._run_before(profile, command)
         else:
@@ -354,6 +370,7 @@ class Launcher(QObject):
                     environment.insert(name, value)
             process.setProcessEnvironment(environment)
         run = _Run(profile, process)
+        run.reads_sizes = SDL_LOG_OPTION in command
         process.readyRead.connect(lambda: self._read(run))
         process.finished.connect(lambda code, status: self._finished(run, code, status))
         process.errorOccurred.connect(lambda error: self._error(run, error))
@@ -384,8 +401,27 @@ class Launcher(QObject):
         run.watcher.timeout.connect(look)
         run.watcher.start()
 
+    def _take_sizes(self, run: _Run, text: str) -> str:
+        """`text` without the debug lines the SDL client prints, noting the window sizes in them.
+
+        The debug output is a few hundred lines a second at most; it is not shown, kept or
+        counted as the program's last words."""
+        lines = (run.unfinished + text).splitlines(keepends=True)
+        run.unfinished = ""
+        if lines and not lines[-1].endswith("\n") and lines[-1].startswith("["):
+            run.unfinished = lines.pop()  # a log line: wait for the rest of it
+        kept = []
+        for line in lines:
+            if not is_debug_line(line):
+                kept.append(line)
+            elif (size := layout_size(line)) is not None:
+                run.window = size
+        return "".join(kept)
+
     def _read(self, run: _Run) -> None:
         text = bytes(run.process.readAll()).decode(errors="replace")
+        if run.reads_sizes:
+            text = self._take_sizes(run, text)
         sys.stdout.write(text)
         sys.stdout.flush()
         run.text = (run.text + text)[-_OUTPUT_LIMIT:]
@@ -406,8 +442,8 @@ class Launcher(QObject):
         profile = run.profile
         if run.watcher is not None:
             run.watcher.stop()
-            if run.window is not None:
-                self._remember_window(profile, run.window)
+        if run.window is not None:
+            self._remember_window(profile, run.window)
         if profile.after_command:
             QProcess.startDetached("/bin/sh", ["-c", profile.after_command])
         if self._stopping:

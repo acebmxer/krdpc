@@ -16,7 +16,8 @@ one with FreeRDP's `xfreerdp`.
   connection and closed it, the next connection to that computer opened at the default size
   again. krdpc now remembers the size (or maximized) for each computer, for computers set to
   follow the window size, and switched off with **Remember the window sizes and the columns**
-  in Preferences. Not for FreeRDP's SDL client (used under WSL) (#23).
+  in Preferences. Under WSL (FreeRDP's SDL client) a maximized window comes back at the same
+  size rather than maximized (#23, #24).
 - **A wallet warning on every connect.** Without a wallet running (for example under WSL),
   connecting with **Remember in KDE Wallet** unticked showed "No wallet is running" each time,
   and deleting a computer showed it in the status bar, though nothing had ever been remembered.

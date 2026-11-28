@@ -34,8 +34,8 @@ type the address and options every time. krdpc adds that screen and nothing else
 - Connect with a double-click or the Connect button: krdpc starts `xfreerdp` with
   the saved options, and dynamic resolution if you want it, so the desktop
   follows the window size.
-- Reopen each session window at the size you left it, or maximized (not with
-  FreeRDP's SDL client under WSL).
+- Reopen each session window at the size you left it, or maximized (under WSL, where
+  FreeRDP's SDL client is used, at the same size rather than maximized).
 - Ask for the password when you connect, or remember it in KDE Wallet if you tick
   the box. The password is never written into the profile file or put on the
   `xfreerdp` command line.

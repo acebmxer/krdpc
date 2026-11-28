@@ -5,7 +5,7 @@ from krdpc import sessionwindow
 from krdpc.launcher import Launcher
 from krdpc.preferences import PreferencesStore
 from krdpc.profile import Profile
-from krdpc.sessionwindow import SessionWindow, read_session_window, window_arguments
+from krdpc.sessionwindow import SessionWindow, layout_size, read_session_window, window_arguments
 
 
 def profile(**kwargs):
@@ -144,24 +144,102 @@ def test_nothing_is_read_or_given_when_remembering_is_off(qapp, store, tmp_path)
     assert reads == []
 
 
-def test_the_sdl_client_is_left_alone(qapp, store, tmp_path):
-    computer = store.save(Profile(name="Dev", server="10.0.0.5"))
+LAYOUT = (
+    "[16:28:01:748] [31:0000001f] [DEBUG][com.freerdp.channels.disp.client] - "
+    "[disp_send_display_control_monitor_layout_pdu]: \t0 : Flags: 0x00000001 "
+    "Left/Top: (0,0) W/H={w}x{h})"
+)
+
+
+def fake_sdl(tmp_path, body):
     script = tmp_path / "sdl-freerdp"
-    script.write_text(f'#!/bin/sh\ncat > "{tmp_path}/stdin"\nsleep 1\n')
+    script.write_text(f'#!/bin/sh\ncat > "{tmp_path}/stdin"\n{body}\n')
     script.chmod(0o755)
-    reads = []
+    return str(script)
+
+
+def sdl_launcher(store, tmp_path, body, remembered=None, **kwargs):
+    kept = []
     launcher = Launcher(
         store,
-        find_executable=lambda name: str(script) if name == "sdl-freerdp" else None,
+        find_executable=lambda name: fake_sdl(tmp_path, body) if name == "sdl-freerdp" else None,
         has_x11_display=lambda: False,
         remembering_windows=lambda: True,
+        recall_window=lambda _profile: remembered,
+        remember_window=lambda prof, window: kept.append(window),
+        **kwargs,
+    )
+    return launcher, kept
+
+
+def test_the_size_in_an_sdl_log_line_is_read():
+    assert layout_size(LAYOUT.format(w=1200, h=800)) == SessionWindow(1200, 800)
+    assert layout_size("[INFO] something else W/H=1x1") is None
+
+
+def test_the_sdl_client_is_asked_for_its_sizes_and_the_remembered_size(qapp, store, tmp_path):
+    computer = store.save(Profile(name="Dev", server="10.0.0.5", extra_arguments="/cert:ignore"))
+    launcher, _ = sdl_launcher(store, tmp_path, "exit 0", SessionWindow(1280, 800))
+    launcher.connect_to(computer)
+    wait_for(lambda: launcher.active_count() == 0)
+    lines = (tmp_path / "stdin").read_text().split()
+    assert "/size:1280x800" in lines and "/log-level:DEBUG" in lines
+    assert lines.index("/log-level:DEBUG") < lines.index("/cert:ignore")
+
+
+def test_the_last_size_the_sdl_client_asked_for_is_kept(qapp, store, tmp_path):
+    computer = store.save(Profile(name="Dev", server="10.0.0.5"))
+    body = f"echo '{LAYOUT.format(w=1024, h=768)}'; echo '{LAYOUT.format(w=1500, h=900)}'"
+    launcher, kept = sdl_launcher(store, tmp_path, body)
+    launcher.connect_to(computer)
+    wait_for(lambda: launcher.active_count() == 0)
+    assert kept == [SessionWindow(1500, 900)]
+
+
+def test_a_size_line_cut_in_two_is_still_read(qapp, store, tmp_path):
+    computer = store.save(Profile(name="Dev", server="10.0.0.5"))
+    line = LAYOUT.format(w=1500, h=900)
+    body = f"printf '%s' '{line[:40]}'; sleep 0.5; printf '%s\\n' '{line[40:]}'"
+    launcher, kept = sdl_launcher(store, tmp_path, body)
+    launcher.connect_to(computer)
+    wait_for(lambda: launcher.active_count() == 0)
+    assert kept == [SessionWindow(1500, 900)]
+
+
+def test_the_debug_output_is_not_part_of_a_failure_message(qapp, store, tmp_path):
+    computer = store.save(Profile(name="Dev", server="10.0.0.5"))
+    body = f"echo '{LAYOUT.format(w=1024, h=768)}'; echo 'the real problem'; exit 131"
+    launcher, _ = sdl_launcher(store, tmp_path, body)
+    failures = []
+    launcher.failed.connect(lambda _id, message: failures.append(message))
+    launcher.connect_to(computer)
+    wait_for(lambda: failures)
+    assert "the real problem" in failures[0] and "DEBUG" not in failures[0]
+
+
+def test_logging_the_user_chose_is_left_alone(qapp, store, tmp_path):
+    computer = store.save(Profile(name="Dev", server="10.0.0.5", extra_arguments="/log-level:INFO"))
+    launcher, _ = sdl_launcher(store, tmp_path, "exit 0", SessionWindow(1280, 800))
+    launcher.connect_to(computer)
+    wait_for(lambda: launcher.active_count() == 0)
+    lines = (tmp_path / "stdin").read_text().split()
+    assert "/log-level:DEBUG" not in lines and "/size:1280x800" in lines
+
+
+def test_the_sdl_client_is_left_alone_when_remembering_is_off(qapp, store, tmp_path):
+    computer = store.save(Profile(name="Dev", server="10.0.0.5"))
+    launcher = Launcher(
+        store,
+        find_executable=lambda name: (
+            fake_sdl(tmp_path, "exit 0") if name == "sdl-freerdp" else None
+        ),
+        has_x11_display=lambda: False,
         recall_window=lambda _profile: SessionWindow(1280, 800),
-        read_window=lambda pid: reads.append(pid),
     )
     launcher.connect_to(computer)
     wait_for(lambda: launcher.active_count() == 0)
-    assert "/size:1280x800" not in (tmp_path / "stdin").read_text()
-    assert reads == []
+    text = (tmp_path / "stdin").read_text()
+    assert "/size:1280x800" not in text and "/log-level" not in text
 
 
 # ---- reading a real window ----------------------------------------------------------------
