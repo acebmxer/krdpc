@@ -14,7 +14,7 @@ remote computers and opens each one with FreeRDP's `xfreerdp`. It is laid out
 and behaves like Remmina's main window, but it is built with Qt and follows your
 KDE theme.
 
-**Status:** version 0.1.0 is the first release. Install it from a package for your
+**Status:** version 0.1.1 is the latest release. Install it from a package for your
 distribution (below), or from a clone of this repository.
 
 ## Why

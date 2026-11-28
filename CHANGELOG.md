@@ -10,6 +10,12 @@ one with FreeRDP's `xfreerdp`.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-28
+
+**A fix release.** krdpc now remembers the session window's size, installing an update is
+safer, and maximizing the window works under WSL. Upgrading: no changes needed; krdpc 0.1.0
+and the 0.1.1 betas offer this release as an update.
+
 ### Fixed
 
 - **The session window forgot its size.** After you resized or maximized the window of a
