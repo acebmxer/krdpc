@@ -10,6 +10,41 @@ one with FreeRDP's `xfreerdp`.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-28
+
+**A fix release.** krdpc now remembers the session window's size, installing an update is
+safer, and maximizing the window works under WSL. Upgrading: no changes needed; krdpc 0.1.0
+and the 0.1.1 betas offer this release as an update.
+
+### Fixed
+
+- **The session window forgot its size.** After you resized or maximized the window of a
+  connection and closed it, the next connection to that computer opened at the default size
+  again. krdpc now remembers the size (or maximized) for each computer, for computers set to
+  follow the window size, and switched off with **Remember the window sizes and the columns**
+  in Preferences. Under WSL (FreeRDP's SDL client) a maximized window comes back at the same
+  size rather than maximized (#23, #24).
+- **A wallet warning on every connect.** Without a wallet running (for example under WSL),
+  connecting with **Remember in KDE Wallet** unticked showed "No wallet is running" each time,
+  and deleting a computer showed it in the status bar, though nothing had ever been remembered.
+  krdpc now says nothing when there is no wallet and no password was remembered. The warning
+  stays for a computer that did remember a password (#21).
+- **Edit, Duplicate and Delete on a computer removed outside krdpc.** If a computer's file was
+  deleted while krdpc was open, these did nothing and the row stayed. They now refresh the list,
+  as Connect already did (#22).
+- **Installing an update.** The downloaded package could be swapped for another file after krdpc
+  had checked it and before it was installed with your password. The installing step now copies
+  the package to a folder only the administrator can change, checks it against `SHA256SUMS`
+  again there, and installs that copy. If the file no longer matches, nothing is installed and
+  the download is deleted.
+- **Maximizing the remote window under WSL.** With FreeRDP's SDL client (used under WSL),
+  a maximized window could stay black: at an odd window height (1920×995 maximized) FreeRDP
+  throws away the remote computer's H.264 picture. Under WSL, computers set to **Follow the
+  window size** now get their picture in the progressive format instead, which has no such
+  limit. A computer set to a fixed size opened a window that could not change size, and
+  maximizing it made WSL end the connection; under WSL its picture is now scaled to fit the
+  window. Full screen is unchanged (#16).
+
 ## [0.1.0] - 2026-11-16
 
 **The first release.** krdpc keeps a list of your remote computers and opens each one with

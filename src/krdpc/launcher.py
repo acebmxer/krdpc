@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import shutil
 import socket
 import sys
@@ -9,11 +10,20 @@ import time
 from collections import deque
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
 from krdpc.certificate import parse_certificate
 from krdpc.command import CommandError, build_command
 from krdpc.profile import Profile
+from krdpc.sessionwindow import (
+    SDL_LOG_OPTION,
+    SessionWindow,
+    is_debug_line,
+    layout_size,
+    read_session_window,
+    sdl_log_arguments,
+    window_arguments,
+)
 from krdpc.store import ProfileStore
 
 # Exit codes that mean the session simply ended: 0 success, 2 logged off,
@@ -96,6 +106,55 @@ SDL_NAMES = ("sdl-freerdp3", "sdl-freerdp")
 # (segmentation fault) as soon as it draws its window. Software rendering avoids it, and a
 # remote desktop window does not need the GPU.
 _WSL_SDL_ENVIRONMENT = {"LIBGL_ALWAYS_SOFTWARE": "1"}
+
+
+def wsl_sdl_arguments(command: list[str], profile: Profile) -> list[str]:
+    """`command` changed so the SDL client's window works when WSL maximizes or resizes it.
+
+    With a fixed size the SDL client locks its window to that size, yet Windows still
+    maximizes it, and WSL's display server then drops the client for drawing at the old size
+    ("xdg_surface buffer does not match the configured maximized state"). Scaling the picture
+    to the window (`/smart-sizing`) keeps the window resizable.
+
+    With "follow the window size" the remote screen takes the window's size, which can be odd
+    (1920x995 maximized). An H.264 picture of odd height decodes one row short, and FreeRDP
+    3.33 then throws every frame away ("avc420_decompress failure: -1015"): the window stays
+    black. The progressive codec has no such limit, and KDE's krdp falls back to it when H.264
+    is not offered, so only it is offered (`/gfx:progressive`).
+
+    Full screen is left alone (the screen's size is even), and so is any size or `/gfx` option
+    in the extra arguments.
+    """
+    if profile.fullscreen or profile.multimon:
+        return command
+    split = len(command) - len(_extra_arguments(profile))
+    own, extra = command[:split], command[split:]
+    if profile.resolution_mode == "fixed":
+        option, chosen = "/smart-sizing", ("/smart-sizing", "/dynamic-resolution")
+    else:
+        option, chosen = "/gfx:progressive", ("/gfx", "-gfx", "+gfx")
+    if any(arg.startswith(chosen) for arg in extra):
+        return command
+    return [*own, option, *extra]
+
+
+def remembered_window_arguments(
+    command: list[str], profile: Profile, window: SessionWindow | None, sdl: bool = False
+) -> list[str]:
+    """`command` with the options that open the window as it was last left (before the extras).
+
+    For the SDL client, whose window cannot be read from outside, also the option that makes it
+    print the sizes it asks for (`SDL_LOG_OPTION`)."""
+    split = len(command) - len(_extra_arguments(profile))
+    own, extra = command[:split], command[split:]
+    log = sdl_log_arguments(extra) if sdl else []
+    return [*own, *window_arguments(profile, window, extra), *log, *extra]
+
+
+def _extra_arguments(profile: Profile) -> list[str]:
+    """The profile's extra arguments as `build_command` adds them (last on the line)."""
+    return shlex.split(profile.extra_arguments) if profile.extra_arguments.strip() else []
+
 
 _MISSING = (
     "xfreerdp was not found. Install the freerdp package, "
@@ -187,6 +246,10 @@ class _Run:
         self.partial = ""
         self.text = ""
         self.started_at = time.monotonic()
+        self.window: SessionWindow | None = None  # the last size seen while it ran
+        self.watcher: QTimer | None = None
+        self.reads_sizes = False  # the SDL client was asked to log its window sizes
+        self.unfinished = ""  # the start of a log line whose end has not arrived
 
 
 class Launcher(QObject):
@@ -210,15 +273,27 @@ class Launcher(QObject):
         parent: QObject | None = None,
         has_x11_display: Callable[[], bool] = lambda: True,
         under_wsl: Callable[[], bool] = lambda: False,
+        remembering_windows: Callable[[], bool] = lambda: False,
+        recall_window: Callable[[Profile], SessionWindow | None] = lambda _profile: None,
+        remember_window: Callable[[Profile, SessionWindow], None] = lambda _profile, _window: None,
+        read_window: Callable[[int], SessionWindow | None] = read_session_window,
     ) -> None:
         """`has_x11_display` decides between xfreerdp and the SDL client, and `under_wsl`
-        whether the SDL client needs software rendering; the app passes
-        `x11_display_available` and `running_under_wsl`."""
+        whether the SDL client needs software rendering and the options of
+        `wsl_sdl_arguments`; the app passes `x11_display_available` and `running_under_wsl`.
+
+        While `remembering_windows()` is true, an xfreerdp window's size is read as the session
+        runs (`read_window`, given the process id), handed to `remember_window` when it ends and
+        asked back from `recall_window` for the next connection."""
         super().__init__(parent)
         self._store = store
         self._find = find_executable
         self._has_x11_display = has_x11_display
         self._under_wsl = under_wsl
+        self._remembering_windows = remembering_windows
+        self._recall_window = recall_window
+        self._remember_window = remember_window
+        self._read_window = read_window
         self._runs: list[_Run] = []
         self._stopping = False
 
@@ -252,6 +327,13 @@ class Launcher(QObject):
         except CommandError as error:
             self.failed.emit(profile.id, str(error))
             return
+        sdl = os.path.basename(executable) in SDL_NAMES
+        if sdl and self._under_wsl():
+            command = wsl_sdl_arguments(command, profile)
+        if self._remembering_windows():
+            command = remembered_window_arguments(
+                command, profile, self._recall_window(profile), sdl
+            )
         if profile.before_command:
             self._run_before(profile, command)
         else:
@@ -288,6 +370,7 @@ class Launcher(QObject):
                     environment.insert(name, value)
             process.setProcessEnvironment(environment)
         run = _Run(profile, process)
+        run.reads_sizes = SDL_LOG_OPTION in command
         process.readyRead.connect(lambda: self._read(run))
         process.finished.connect(lambda code, status: self._finished(run, code, status))
         process.errorOccurred.connect(lambda error: self._error(run, error))
@@ -297,14 +380,48 @@ class Launcher(QObject):
         if process.waitForStarted(5000):
             process.write(("\n".join(command[1:]) + "\n").encode())
             process.closeWriteChannel()
+            if os.path.basename(command[0]) not in SDL_NAMES and self._remembering_windows():
+                self._watch_window(run)
             try:
                 self._store.touch_last_used(profile.id)
             except (KeyError, OSError, ValueError):
                 pass  # the list's "Last used" is a convenience, never a reason to fail
             self.started.emit(profile.id)
 
+    def _watch_window(self, run: _Run) -> None:
+        """Note the session window's size twice a second, so the last one is known at the end."""
+
+        def look() -> None:
+            window = self._read_window(run.process.processId())
+            if window is not None:
+                run.window = window
+
+        run.watcher = QTimer(self)
+        run.watcher.setInterval(500)
+        run.watcher.timeout.connect(look)
+        run.watcher.start()
+
+    def _take_sizes(self, run: _Run, text: str) -> str:
+        """`text` without the debug lines the SDL client prints, noting the window sizes in them.
+
+        The debug output is a few hundred lines a second at most; it is not shown, kept or
+        counted as the program's last words."""
+        lines = (run.unfinished + text).splitlines(keepends=True)
+        run.unfinished = ""
+        if lines and not lines[-1].endswith("\n") and lines[-1].startswith("["):
+            run.unfinished = lines.pop()  # a log line: wait for the rest of it
+        kept = []
+        for line in lines:
+            if not is_debug_line(line):
+                kept.append(line)
+            elif (size := layout_size(line)) is not None:
+                run.window = size
+        return "".join(kept)
+
     def _read(self, run: _Run) -> None:
         text = bytes(run.process.readAll()).decode(errors="replace")
+        if run.reads_sizes:
+            text = self._take_sizes(run, text)
         sys.stdout.write(text)
         sys.stdout.flush()
         run.text = (run.text + text)[-_OUTPUT_LIMIT:]
@@ -323,6 +440,10 @@ class Launcher(QObject):
         if run in self._runs:
             self._runs.remove(run)
         profile = run.profile
+        if run.watcher is not None:
+            run.watcher.stop()
+        if run.window is not None:
+            self._remember_window(profile, run.window)
         if profile.after_command:
             QProcess.startDetached("/bin/sh", ["-c", profile.after_command])
         if self._stopping:

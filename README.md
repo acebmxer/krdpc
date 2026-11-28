@@ -14,7 +14,7 @@ remote computers and opens each one with FreeRDP's `xfreerdp`. It is laid out
 and behaves like Remmina's main window, but it is built with Qt and follows your
 KDE theme.
 
-**Status:** version 0.1.0 is the first release. Install it from a package for your
+**Status:** version 0.1.1 is the latest release. Install it from a package for your
 distribution (below), or from a clone of this repository.
 
 ## Why
@@ -34,6 +34,8 @@ type the address and options every time. krdpc adds that screen and nothing else
 - Connect with a double-click or the Connect button: krdpc starts `xfreerdp` with
   the saved options, and dynamic resolution if you want it, so the desktop
   follows the window size.
+- Reopen each session window at the size you left it, or maximized (under WSL, where
+  FreeRDP's SDL client is used, at the same size rather than maximized).
 - Ask for the password when you connect, or remember it in KDE Wallet if you tick
   the box. The password is never written into the profile file or put on the
   `xfreerdp` command line.
@@ -41,7 +43,7 @@ type the address and options every time. krdpc adds that screen and nothing else
   answer for that computer.
 - Keep each profile as a plain-text file in `~/.config/krdpc/`.
 - Set a few preferences: colours (follow the desktop, light or dark), icon size,
-  whether to confirm deleting, remembering the window layout, where `xfreerdp` is,
+  whether to confirm deleting, remembering the window sizes and columns, where `xfreerdp` is,
   a system tray icon (with closing to the tray and starting hidden), starting
   at login, checking for a new version at start, and including beta versions.
 - Show a plain error if `xfreerdp` is missing or exits with an error.
@@ -92,7 +94,7 @@ krdpc checks for a new version a few seconds after it starts, and **Check for
 updates…** in the main menu checks now. When one is out, **Update now** downloads
 the package for your distribution, checks it against the release's `SHA256SUMS`,
 and installs it with `dnf`, `apt-get` or `pacman` after your desktop asks for your
-password. Then it offers to restart krdpc. The version running is shown at the
+password (the check is made again on the copy that is installed). Then it offers to restart krdpc. The version running is shown at the
 bottom right of the main window, e.g. `krdpc 0.1.0-beta.2`.
 
 In Preferences, **Include beta versions** offers betas (pre-releases) too; with it
@@ -149,7 +151,10 @@ passwords stay in KDE Wallet under the name `krdpc`; remove them there.
   through Xwayland). Under WSL, WSL's X11 display can stop, and restarting WSL
   does not always bring it back. krdpc then uses FreeRDP's SDL client, which
   works on Wayland: install `freerdp` (Fedora, Arch) or `freerdp3-sdl` (Debian,
-  Ubuntu).
+  Ubuntu). Under WSL a computer set to a fixed size is scaled to fit its window,
+  so it can be maximized, and one set to follow the window size gets its picture
+  in FreeRDP's progressive format instead of H.264, which goes black at some
+  window sizes.
 - **The password is asked every time.** The wallet may be locked or missing.
   krdpc says so in the status bar and asks instead. A refused sign-in also makes
   krdpc forget the saved password.
