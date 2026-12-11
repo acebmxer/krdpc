@@ -153,12 +153,12 @@ jobs:
         run: |
           version=$(scripts/package_version.sh)
           tag="v$version"
-          title="krdpc $tag (stable)"
+          title="$tag"
           flags=(--draft)
           notes="Stable release. Checksums for every file are in SHA256SUMS."
           if [[ "$GITHUB_REF_NAME" != "main" ]]; then
             tag="v$version-beta.$BETA_NUMBER"
-            title="krdpc $tag"
+            title="$tag"
             flags=(--prerelease)
             # What is new in this beta is what CHANGELOG.md lists under [Unreleased].
             unreleased=$(awk '/^## \[Unreleased\]/{f=1; next} /^## \[/{f=0} f' CHANGELOG.md)
