@@ -157,5 +157,6 @@ if kill -0 "$pid" 2>/dev/null; then echo "FAIL: krdpc did not quit on Ctrl+C"; e
 echo "ok: krdpc quit on Ctrl+C"
 INNER
 
+"$(dirname "$0")/pull_image.sh" "$engine" "$image"
 "$engine" run --rm --security-opt label=disable -v "$packages":/b:ro -e CHECK="$check" \
     "$image" sh -c "$install && bash -c \"\$CHECK\" _ $launch_seconds $format"

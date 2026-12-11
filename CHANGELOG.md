@@ -18,6 +18,9 @@ one with FreeRDP's `xfreerdp`.
   The packages now carry a copy of the window frame (libdecor's own, without the visible shadow),
   and krdpc uses it for the session window under WSL on x86_64. The title bar and its buttons,
   and resizing at the edges, work as before (#28).
+- **A release build failing when Docker Hub is briefly down.** Building and smoke-testing the
+  packages now retries the download of the distro image up to five times instead of failing on
+  the first error (#29).
 
 ## [0.1.1] - 2026-11-28
 
