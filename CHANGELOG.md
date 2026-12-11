@@ -10,6 +10,15 @@ one with FreeRDP's `xfreerdp`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A dark band left behind after maximizing the session window under WSL.** With FreeRDP's SDL
+  client, a darker strip about 24 pixels wide stayed at the top and right of the picture, at the
+  window's old position and size. It is the window frame's drop shadow, which WSLg never removes.
+  The packages now carry a copy of the window frame (libdecor's own, without the visible shadow),
+  and krdpc uses it for the session window under WSL on x86_64. The title bar and its buttons,
+  and resizing at the edges, work as before (#28).
+
 ## [0.1.1] - 2026-11-28
 
 **A fix release.** krdpc now remembers the session window's size, installing an update is

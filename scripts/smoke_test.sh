@@ -8,8 +8,8 @@
 # install with the distro's own package manager (which also fetches FreeRDP,
 # PySide6 and keyring), check the command, menu entry, icon and Python imports,
 # check the package knows its release and format (for updating itself), check the
-# real xfreerdp accepts the arguments krdpc builds, then start the app as a normal
-# user on a virtual X display and fail if it exits within LAUNCH_SECONDS or does
+# window frame and its libraries, check the real xfreerdp accepts the arguments krdpc builds,
+# then start the app as a normal user on a virtual X display and fail if it exits within LAUNCH_SECONDS or does
 # not quit on Ctrl+C.
 # Uses podman, or docker when podman is not installed.
 set -euo pipefail
@@ -70,6 +70,16 @@ xfreerdp=$(command -v xfreerdp3 || command -v xfreerdp || true)
 [[ -n "$xfreerdp" ]] || { echo "FAIL: no xfreerdp program was installed"; exit 1; }
 "$xfreerdp" --version 2>&1 | grep -q 'version 3' || { echo "FAIL: $xfreerdp is not FreeRDP 3"; exit 1; }
 echo "ok: command, menu entry, icon, $("$xfreerdp" --version 2>&1 | head -1)"
+
+# The WSL window frame (issue #28): installed, and every library it needs is on this system.
+frame=/usr/lib/krdpc/libdecor/libdecor-cairo.so
+[[ -f "$frame" ]] || { echo "FAIL: no window frame at $frame"; exit 1; }
+# libdecor itself is left out: it is what loads the frame, and some systems (Arch) do not
+# install it with FreeRDP; without it the SDL client has no window frame at all.
+if ldd "$frame" | grep 'not found' | grep -qv 'libdecor-0'; then
+    echo "FAIL: the window frame needs libraries this system does not have"; ldd "$frame"; exit 1
+fi
+echo "ok: window frame installed and its libraries are present"
 
 # The packaged code, imported the way the installed command imports it.
 QT_QPA_PLATFORM=offscreen python3 - <<'PY'

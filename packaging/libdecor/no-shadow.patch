@@ -1,0 +1,41 @@
+diff --git a/src/plugins/cairo/libdecor-cairo.c b/src/plugins/cairo/libdecor-cairo.c
+--- a/src/plugins/cairo/libdecor-cairo.c	2025-12-16 09:21:49.000000000 +0000
++++ b/src/plugins/cairo/libdecor-cairo.c	2026-12-11 18:50:07.450566977 +0000
+@@ -53,14 +53,14 @@
+ static const size_t SYM_DIM = 14;
+ 
+ static const uint32_t COL_TITLE = 0xFF080706;
+-static const uint32_t COL_TITLE_INACT = 0xFF303030;
+-static const uint32_t COL_BUTTON_MIN = 0xFFFFBB00;
+-static const uint32_t COL_BUTTON_MAX = 0xFF238823;
+-static const uint32_t COL_BUTTON_CLOSE = 0xFFFB6542;
+-static const uint32_t COL_BUTTON_INACT = 0xFF404040;
++static const uint32_t COL_TITLE_INACT = 0xFF080706;
++static const uint32_t COL_BUTTON_MIN = 0xFF3A3A3A;
++static const uint32_t COL_BUTTON_MAX = 0xFF3A3A3A;
++static const uint32_t COL_BUTTON_CLOSE = 0xFF3A3A3A;
++static const uint32_t COL_BUTTON_INACT = 0xFF3A3A3A;
+ static const uint32_t COL_SYM = 0xFFF4F4EF;
+-static const uint32_t COL_SYM_ACT = 0xFF20322A;
+-static const uint32_t COL_SYM_INACT = 0xFF909090;
++static const uint32_t COL_SYM_ACT = 0xFFF4F4EF;
++static const uint32_t COL_SYM_INACT = 0xFFF4F4EF;
+ 
+ static const uint32_t DOUBLE_CLICK_TIME_MS = 400;
+ 
+@@ -1253,7 +1253,14 @@
+ 	case NONE:
+ 		break;
+ 	case SHADOW:
+-		if (frame_cairo->decoration_type != DECORATION_TYPE_TILED)
++		/* krdpc: an almost invisible strip instead of the shadow: WSLg leaves a stale
++		 * copy of the shadow behind, and Windows ignores fully transparent pixels,
++		 * which would remove the grab area for resizing. */
++		if (frame_cairo->decoration_type != DECORATION_TYPE_TILED) {
++			cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.012);
++			cairo_paint(cr);
++		}
++		if (0)
+ 			render_shadow(cr,
+ 				      frame_cairo->shadow_blur,
+ 				      -(int)SHADOW_MARGIN/2,

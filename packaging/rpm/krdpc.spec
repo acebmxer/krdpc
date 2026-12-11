@@ -8,7 +8,11 @@ Summary:        A KDE app that keeps a list of remote computers and opens each w
 License:        MIT
 URL:            https://github.com/acebmxer/krdpc
 Source0:        krdpc-%{krdpc_source_version}.tar.gz
+Source1:        libdecor-cairo.so
 BuildArch:      noarch
+# Source1 is a compiled x86_64 file (see packaging/libdecor); krdpc uses it only on x86_64.
+%global _binaries_in_noarch_packages_terminate_build 0
+%global __os_install_post %{nil}
 
 BuildRequires:  python3-devel
 BuildRequires:  pyproject-rpm-macros
@@ -19,6 +23,8 @@ Requires:       freerdp >= 3.0
 Requires:       qt6-qtsvg
 # Toolbar icons on systems with no desktop theme for Qt (WSL, desktops without KDE).
 Recommends:     breeze-icon-theme
+# The window frame krdpc's own copy replaces under WSL (it uses libdecor's libraries).
+Recommends:     libdecor
 
 %description
 krdpc is a small native KDE desktop app, laid out like Remmina's main window. It
@@ -37,6 +43,7 @@ KDE Wallet) and opens each one with FreeRDP's xfreerdp. It is not an RDP engine.
 %install
 %pyproject_install
 %pyproject_save_files krdpc
+install -Dpm 0755 %{SOURCE1} %{buildroot}%{_prefix}/lib/krdpc/libdecor/libdecor-cairo.so
 install -Dpm 0644 data/krdpc.desktop %{buildroot}%{_datadir}/applications/krdpc.desktop
 install -Dpm 0644 src/krdpc/krdpc.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/krdpc.svg
 
@@ -47,6 +54,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/krdpc.desktop
 %license LICENSE
 %doc README.md CHANGELOG.md
 %{_bindir}/krdpc
+%{_prefix}/lib/krdpc/
 %{_datadir}/applications/krdpc.desktop
 %{_datadir}/icons/hicolor/scalable/apps/krdpc.svg
 

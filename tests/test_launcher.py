@@ -614,3 +614,46 @@ def test_options_are_unchanged_elsewhere(
     )
     assert "/smart-sizing" not in args
     assert "/gfx:progressive" not in args
+
+
+def test_wsl_sdl_environment_uses_the_packaged_window_frame(tmp_path):
+    """The frame without the shadow is used under WSL when the package carries it (#28)."""
+    from krdpc.launcher import wsl_sdl_environment
+
+    (tmp_path / "libdecor-cairo.so").write_bytes(b"")
+    got = wsl_sdl_environment(str(tmp_path), "x86_64")
+    assert got["LIBDECOR_PLUGIN_DIR"] == str(tmp_path)
+    assert got["LIBGL_ALWAYS_SOFTWARE"] == "1"
+
+
+def test_wsl_sdl_environment_skips_the_window_frame_when_it_cannot_load(tmp_path):
+    """No file (a source install) or another processor type: the normal frame stays."""
+    from krdpc.launcher import wsl_sdl_environment
+
+    assert "LIBDECOR_PLUGIN_DIR" not in wsl_sdl_environment(str(tmp_path), "x86_64")
+    (tmp_path / "libdecor-cairo.so").write_bytes(b"")
+    assert "LIBDECOR_PLUGIN_DIR" not in wsl_sdl_environment(str(tmp_path), "aarch64")
+
+
+def test_a_plugin_directory_the_user_set_is_kept(qapp, store, tmp_path, events, monkeypatch):
+    from krdpc import launcher
+
+    (tmp_path / "libdecor-cairo.so").write_bytes(b"")
+    monkeypatch.setattr(launcher, "WINDOW_FRAME_DIRECTORY", str(tmp_path))
+    monkeypatch.setattr(launcher.platform, "machine", lambda: "x86_64")
+    monkeypatch.setenv("LIBDECOR_PLUGIN_DIR", "/somewhere/else")
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(
+        f'#!/bin/sh\ncat > /dev/null\necho "$LIBDECOR_PLUGIN_DIR" > "{tmp_path}/dir"\n'
+    )
+    script.chmod(0o755)
+    runner = Launcher(
+        store,
+        find_executable={"sdl-freerdp": str(script)}.get,
+        has_x11_display=lambda: False,
+        under_wsl=lambda: True,
+    )
+    runner.ended.connect(events["ended"].append)
+    runner.connect_to(saved(store))
+    wait_for(lambda: events["ended"])
+    assert (tmp_path / "dir").read_text().strip() == "/somewhere/else"

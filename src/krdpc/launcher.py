@@ -1,6 +1,7 @@
 """Starting FreeRDP (`xfreerdp`, or its SDL client without X11) and reporting how it ended."""
 
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -106,6 +107,25 @@ SDL_NAMES = ("sdl-freerdp3", "sdl-freerdp")
 # (segmentation fault) as soon as it draws its window. Software rendering avoids it, and a
 # remote desktop window does not need the GPU.
 _WSL_SDL_ENVIRONMENT = {"LIBGL_ALWAYS_SOFTWARE": "1"}
+
+# The SDL client's window frame comes from libdecor, which draws a drop shadow around the
+# window. Under WSL, WSLg never removes the shadow's Windows window when the window is
+# maximized or resized, so a dark band stays behind (#28). The packages carry libdecor's own
+# "cairo" frame with the shadow painted almost invisible (packaging/libdecor), and
+# LIBDECOR_PLUGIN_DIR makes the SDL client use it. The file is built for x86_64, so it is
+# used only there; elsewhere the normal frame stays.
+WINDOW_FRAME_DIRECTORY = "/usr/lib/krdpc/libdecor"
+
+
+def wsl_sdl_environment(
+    directory: str = WINDOW_FRAME_DIRECTORY, machine: str = ""
+) -> dict[str, str]:
+    """The environment variables the SDL client needs under WSL (see above)."""
+    environment = dict(_WSL_SDL_ENVIRONMENT)
+    frame = os.path.join(directory, "libdecor-cairo.so")
+    if (machine or platform.machine()) == "x86_64" and os.path.isfile(frame):
+        environment["LIBDECOR_PLUGIN_DIR"] = directory
+    return environment
 
 
 def wsl_sdl_arguments(command: list[str], profile: Profile) -> list[str]:
@@ -365,7 +385,7 @@ class Launcher(QObject):
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         if os.path.basename(command[0]) in SDL_NAMES and self._under_wsl():
             environment = QProcessEnvironment.systemEnvironment()
-            for name, value in _WSL_SDL_ENVIRONMENT.items():
+            for name, value in wsl_sdl_environment().items():
                 if not environment.contains(name):  # a value the user set is kept
                     environment.insert(name, value)
             process.setProcessEnvironment(environment)
