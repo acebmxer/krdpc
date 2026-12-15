@@ -12,6 +12,13 @@ one with FreeRDP's `xfreerdp`.
 
 ### Fixed
 
+- **A computer with a new certificate failing to connect, with no question asked.** When a
+  computer's certificate changed since the last visit, or with FreeRDP 3.34 even for a first visit,
+  `xfreerdp` printed its "Do you trust the above certificate?" question and waited for an answer
+  krdpc could not give, so the connection hung until closed. krdpc now notices the question,
+  stops that attempt and shows its own "Untrusted certificate" box, with a warning when the
+  certificate differs from the one seen before. Choosing "Trust and connect" saves the new
+  certificate for that computer and connects (#30).
 - **A dark band left behind after maximizing the session window under WSL.** With FreeRDP's SDL
   client, a darker strip about 24 pixels wide stayed at the top and right of the picture, at the
   window's old position and size. It is the window frame's drop shadow, which WSLg never removes.

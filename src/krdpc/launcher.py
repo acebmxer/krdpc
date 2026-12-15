@@ -13,7 +13,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-from krdpc.certificate import parse_certificate
+from krdpc.certificate import CertificateInfo, parse_certificate
 from krdpc.command import CommandError, build_command
 from krdpc.profile import Profile
 from krdpc.sessionwindow import (
@@ -79,6 +79,8 @@ _USAGE_BANNER = re.compile(r"^\S+ - A Free Remote Desktop Protocol Implementatio
 # cancel and is still reported.
 _WINDOW_CLOSED_CODE = 145
 _NETWORK_DISCONNECT = "client_auto_reconnect_ex]: Network disconnect!"
+# xfreerdp asks this on its input and, with no one to answer, waits until it is stopped.
+_TRUST_PROMPT = "Do you trust the above certificate?"
 
 # Exit codes for a refused sign-in: a remembered password that gets one is forgotten.
 LOGIN_REFUSED_CODES = frozenset({132, 134, 154, 155})
@@ -270,6 +272,7 @@ class _Run:
         self.watcher: QTimer | None = None
         self.reads_sizes = False  # the SDL client was asked to log its window sizes
         self.unfinished = ""  # the start of a log line whose end has not arrived
+        self.certificate: CertificateInfo | None = None  # the one it stopped to ask about
 
 
 class Launcher(QObject):
@@ -445,6 +448,10 @@ class Launcher(QObject):
         sys.stdout.write(text)
         sys.stdout.flush()
         run.text = (run.text + text)[-_OUTPUT_LIMIT:]
+        if run.certificate is None and _TRUST_PROMPT in run.text:
+            run.certificate = parse_certificate(run.text)
+            if run.certificate is not None:
+                run.process.terminate()  # nobody can answer it there: krdpc asks instead
         *lines, run.partial = (run.partial + text).split("\n")
         run.tail.extend(line for line in lines if line.strip())
 
@@ -468,6 +475,9 @@ class Launcher(QObject):
             QProcess.startDetached("/bin/sh", ["-c", profile.after_command])
         if self._stopping:
             self.ended.emit(profile.id)
+            return
+        if run.certificate is not None:
+            self.certificate_untrusted.emit(profile.id, run.certificate)
             return
         details = "\n".join(run.tail)
         refused = code in LOGIN_REFUSED_CODES

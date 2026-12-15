@@ -2,6 +2,7 @@ import time
 
 import pytest
 from PySide6.QtCore import QCoreApplication
+from test_certificate import CHANGED_OUTPUT
 
 from krdpc.launcher import Launcher, explain_exit
 from krdpc.profile import Profile
@@ -125,6 +126,19 @@ def test_an_untrusted_certificate_is_reported_instead_of_a_failure(qapp, store, 
     wait_for(lambda: events["certificates"])
     assert events["certificates"][0].thumbprint == "abcdef0123456789" * 4
     assert events["failed"] == []
+
+
+def test_a_certificate_question_nobody_can_answer_is_asked_by_krdpc(qapp, store, tmp_path, events):
+    # xfreerdp 3.34 prints the question and then waits, never exiting by itself.
+    body = (
+        f"cat <<'EOF'\n{CHANGED_OUTPUT}Do you trust the above certificate? (Y/T/N) \nEOF\nsleep 30"
+    )
+    launcher = make_launcher(store, lambda _n: fake_xfreerdp(tmp_path, body), events)
+    launcher.connect_to(saved(store))
+    wait_for(lambda: events["certificates"], seconds=5)
+    assert events["certificates"][0].changed is True
+    wait_for(lambda: launcher.active_count() == 0, seconds=5)
+    assert events["failed"] == [] and events["ended"] == []
 
 
 def test_a_refused_sign_in_is_reported(qapp, store, tmp_path, events):
