@@ -9,6 +9,8 @@
 [![FreeRDP](https://img.shields.io/badge/FreeRDP-xfreerdp-informational)](https://www.freerdp.com/)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey?logo=linux&logoColor=white)](#requirements)
 
+**Website:** [krdpc.pozzatech.com](https://krdpc.pozzatech.com/)
+
 The client that krdp lacks: a native KDE desktop app that keeps a list of your
 remote computers and opens each one with FreeRDP's `xfreerdp`. It is laid out
 and behaves like Remmina's main window, but it is built with Qt and follows your
