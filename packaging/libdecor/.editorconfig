@@ -1,0 +1,3 @@
+# A patch needs its trailing spaces: they are part of the lines it matches.
+[*.patch]
+trim_trailing_whitespace = false

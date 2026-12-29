@@ -5,10 +5,10 @@
 | Version | Supported |
 | --- | --- |
 | Latest release | :white_check_mark: |
-| Older tags | :x: |
+| Older releases | :x: |
 
-krdpc is pre-1.0 and under active development. Fixes go into the next release
-rather than being backported.
+Fixes go into the next release rather than being backported. krdpc can update
+itself to it: see [Updating](README.md#updating).
 
 ## Threat model
 
@@ -52,8 +52,8 @@ Connection security (certificates, NLA, TLS) is FreeRDP's.
 
 Report privately through GitHub, not in a public issue:
 
-1. Open the [Security tab](https://github.com/acebmxer/krdpc/security) of this
-   repository.
+1. Open the [Security tab](https://github.com/acebmxer/krdpc/security) of
+   this repository.
 2. Choose **Report a vulnerability**.
 3. Describe the issue, how to reproduce it, and what an attacker gains.
 

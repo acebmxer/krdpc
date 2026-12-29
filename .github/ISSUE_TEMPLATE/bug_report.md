@@ -8,7 +8,7 @@ assignees: ''
 
 ## What happened
 
-<!-- A clear description of what went wrong. Paste error messages exactly. -->
+<!-- What you did and what you saw. Paste error messages exactly. -->
 
 ## What you expected
 
@@ -18,7 +18,7 @@ assignees: ''
 2. Select / click `...`
 3. See error
 
-## Output
+## Logs
 
 <!-- Anything krdpc or xfreerdp printed (start krdpc from a terminal to see it),
      or the message in the status bar. Remove addresses, usernames and anything
@@ -37,7 +37,15 @@ assignees: ''
 | Distro & version | <!-- e.g. Fedora 45, Debian 13, Arch 2026-10 --> |
 | Desktop & Qt | <!-- e.g. KDE Plasma 6.5, Qt 6.11 --> |
 | FreeRDP | <!-- output of `xfreerdp /version` (or `xfreerdp3 /version`) --> |
-| Area affected | <!-- e.g. connecting, password / KDE Wallet, certificate, tray, Preferences --> |
+
+## Where does it fail?
+
+- [ ] In the computer list or the edit window
+- [ ] When connecting (password, KDE Wallet, certificate)
+- [ ] Inside the session window
+- [ ] Tray, start at login or Preferences
+- [ ] Installing or updating
+- [ ] Not sure
 
 ## Does the same happen with xfreerdp on its own?
 
@@ -51,4 +59,4 @@ assignees: ''
 
 ## Additional context
 
-<!-- Screenshots or anything else that might help. -->
+<!-- Screenshots, or anything else that might help. -->

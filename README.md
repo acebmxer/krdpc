@@ -2,12 +2,19 @@
 
 [![CI](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml/badge.svg)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/releases)
-[![Python](https://img.shields.io/badge/python-3-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Version](https://img.shields.io/github/v/release/acebmxer/krdpc?label=version&color=brightgreen)](https://github.com/acebmxer/krdpc/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/commits)
+[![Issues](https://img.shields.io/github/issues/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/issues)
+[![Stars](https://img.shields.io/github/stars/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/stargazers)
+[![Forks](https://img.shields.io/github/forks/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/forks)
+[![Unique cloners](https://img.shields.io/badge/unique%20cloners-11-brightgreen)](https://github.com/acebmxer/krdpc/graphs/traffic)
+[![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Qt for Python](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![KDE Plasma](https://img.shields.io/badge/KDE-Plasma-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
 [![FreeRDP](https://img.shields.io/badge/FreeRDP-xfreerdp-informational)](https://www.freerdp.com/)
-[![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey?logo=linux&logoColor=white)](#requirements)
+[![Platform: Linux](https://img.shields.io/badge/platform-linux-333333?logo=linux&logoColor=white)](#requirements)
+[![Tests](https://img.shields.io/badge/tests-338%20unit-informational)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
+[![Lint: Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](ruff.toml)
 
 **Website:** [krdpc.pozzatech.com](https://krdpc.pozzatech.com/)
 
@@ -204,5 +211,11 @@ The first release, 0.1.0, is out. What is still to do is on the
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests target `dev`. To report a
-security problem, see [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Pull requests target `dev`. Bugs and
+ideas go in the [issues](https://github.com/acebmxer/krdpc/issues); to
+report a security problem, see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
