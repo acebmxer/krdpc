@@ -56,7 +56,8 @@ class EditDialog(QDialog):
         super().__init__(parent)
         self._original = profile
         self.setWindowTitle(f"Edit {profile.name}" if profile.id else "New computer")
-        self.setMinimumWidth(480)
+        # No minimum width here: it would replace the one Qt works out from the contents,
+        # and a narrow window would then cut off the longest line (#32).
         self._widgets: dict[str, QWidget] = {}
 
         self._tabs = QTabWidget()

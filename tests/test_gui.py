@@ -283,6 +283,19 @@ def test_dialog_lock_disables_everything_but_the_lock(qapp):
     assert dialog._resolution.isEnabled()
 
 
+@pytest.mark.parametrize("points", [9, 12, 16])
+def test_dialog_cannot_be_narrower_than_its_longest_line(qapp, points):
+    dialog = EditDialog(computer("A"))
+    font = dialog.font()
+    font.setPointSize(points)
+    dialog.setFont(font)
+    dialog.show()
+    dialog.resize(1, dialog.height())
+    qapp.processEvents()
+    line = dialog._widgets["remember_password"]
+    assert line.width() >= line.sizeHint().width()
+
+
 def test_dialog_refuses_to_save_without_name_or_server(qapp, monkeypatch):
     shown = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a: shown.append(a[2]))

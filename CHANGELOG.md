@@ -12,6 +12,9 @@ one with FreeRDP's `xfreerdp`.
 
 ### Fixed
 
+- **The "Remember it in KDE Wallet" line cut off in the edit window.** The window could be made
+  narrower than its contents, so the end of the longest line was missing. It now stays wide enough
+  for every line, also with a larger font (#32).
 - **The resolution had to be typed in.** Resolution in the edit window is now one list: follow the
   window size, the common screen sizes from 1024 × 768 to 3840 × 2160, or **Custom** for any other
   size. The width and height boxes only show for Custom. Saved computers keep their size (#31).
