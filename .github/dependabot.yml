@@ -1,6 +1,11 @@
 version: 2
+# GitHub reads this file from main only.
+#
+# The Python packages in pyproject.toml are left out on purpose: they are the lowest
+# versions krdpc accepts, and the .rpm requires them. Raising them would stop
+# krdpc installing on distributions that ship an older PySide6.
 updates:
-  # The GitHub Actions used in CI.
+  # The actions are pinned to a commit; this keeps those pins up to date.
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "dev"

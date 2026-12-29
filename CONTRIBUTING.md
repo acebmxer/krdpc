@@ -50,12 +50,12 @@ moves `dev` up to `main`, so GitHub's merge commit does not leave `dev` behind.
 The version is kept in one place, `src/krdpc/__init__.py`; `scripts/package_version.sh`
 prints it and every package recipe takes it from there.
 
-- **Beta.** (The workflow file must already be on `main`: GitHub only shows **Run
-  workflow** for files on the default branch.) On GitHub: Actions, **Release**, **Run workflow**, branch `dev`. It
-  builds the `.rpm`, `.deb` and Arch package, installs each in a clean Fedora,
-  Debian, Ubuntu and Arch container and checks krdpc starts, then publishes a
-  pre-release `v<version>-beta.<n>` (n counts up) with the files and the changelog's
-  `[Unreleased]` notes.
+- **Beta.** On GitHub: Actions, **Release**, **Run workflow**, branch `dev`. The
+  title is required and must be the exact tag, `v<version>-beta.<n>` (n is one above
+  the last beta of that version); with any other title the run stops before it builds
+  and says which one it wants. It builds the `.rpm`, `.deb` and Arch package, installs
+  each in a clean Fedora, Debian, Ubuntu and Arch container and checks krdpc starts,
+  then publishes a pre-release with the files and the changelog's `[Unreleased]` notes.
 - **Stable.** Bump the version and move `[Unreleased]` into a dated section on `dev`,
   open the pull request into `main` and merge it. The workflow then makes a **draft**
   release `v<version>` with the files attached. Check it, paste the release notes in,
