@@ -50,11 +50,20 @@ def test_a_trusted_certificate_is_accepted_by_its_fingerprint():
     assert "/cert:ignore" in both and not [a for a in both if "fingerprint" in a]
 
 
-def test_fixed_size_replaces_dynamic_resolution():
+def test_a_chosen_size_leaves_the_window_resizable():
+    """/size alone locks xfreerdp's window: it cannot be resized or maximized (#35)."""
     args = build_command(
         make(resolution_mode="fixed", resolution_width=2560, resolution_height=1440)
     )
     assert "/size:2560x1440" in args
+    assert "/dynamic-resolution" in args
+
+
+@pytest.mark.parametrize("mode", ["fixed", "dynamic"])
+def test_scaling_in_the_extra_arguments_replaces_dynamic_resolution(mode):
+    """xfreerdp refuses the two together."""
+    args = build_command(make(resolution_mode=mode, extra_arguments="/smart-sizing"))
+    assert args[-1] == "/smart-sizing"
     assert "/dynamic-resolution" not in args
 
 

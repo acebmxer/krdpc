@@ -533,13 +533,15 @@ def run_and_read_arguments(store, tmp_path, events, name, under_wsl, has_x11, **
     return (tmp_path / "stdin").read_text().split("\n")
 
 
-def test_sdl_client_under_wsl_with_a_fixed_size_scales(qapp, store, tmp_path, events):
-    """WSL drops the SDL client when its fixed-size window is maximized (#16)."""
+def test_sdl_client_under_wsl_with_a_chosen_size_resizes_too(qapp, store, tmp_path, events):
+    """WSL drops the SDL client when a window locked to its size is maximized (#16, #35)."""
     args = run_and_read_arguments(
         store, tmp_path, events, "sdl-freerdp", True, False, resolution_mode="fixed"
     )
     assert "/size:1920x1080" in args
-    assert "/smart-sizing" in args
+    assert "/dynamic-resolution" in args
+    assert "/gfx:progressive" in args
+    assert "/smart-sizing" not in args
 
 
 def test_sdl_client_under_wsl_following_the_window_still_resizes(qapp, store, tmp_path, events):
@@ -596,7 +598,7 @@ def test_sdl_client_under_wsl_keeps_a_size_option_the_user_chose(
     assert args[-2] == extra  # last before the closing newline
 
 
-def test_sdl_client_under_wsl_puts_scaling_before_the_extra_arguments(
+def test_sdl_client_under_wsl_puts_its_option_before_the_extra_arguments(
     qapp, store, tmp_path, events
 ):
     args = run_and_read_arguments(
@@ -609,7 +611,7 @@ def test_sdl_client_under_wsl_puts_scaling_before_the_extra_arguments(
         resolution_mode="fixed",
         extra_arguments="/log-level:WARN",
     )
-    assert args[-3:-1] == ["/smart-sizing", "/log-level:WARN"]
+    assert args[-3:-1] == ["/gfx:progressive", "/log-level:WARN"]
 
 
 @pytest.mark.parametrize(

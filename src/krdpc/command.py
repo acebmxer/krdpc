@@ -43,6 +43,11 @@ def build_command(
         if secret and ("\n" in secret or "\r" in secret):
             raise CommandError("A password cannot contain a line break.")
 
+    try:
+        extra = shlex.split(profile.extra_arguments)
+    except ValueError as error:
+        raise CommandError(f"The extra arguments are not valid: {error}.") from None
+
     args = [executable, f"/v:{profile.server.strip()}", f"/t:{profile.name}"]
     if profile.username:
         args.append(f"/u:{profile.username}")
@@ -57,7 +62,10 @@ def build_command(
         args.append("+workarea")
     if profile.resolution_mode == "fixed":
         args.append(f"/size:{profile.resolution_width}x{profile.resolution_height}")
-    else:
+    # Also with a chosen size: that is the size the window opens at. Without this option
+    # xfreerdp locks the window to it, so it cannot be resized or maximized (#35). xfreerdp
+    # refuses it together with /smart-sizing, which someone may have in their extra arguments.
+    if not any(arg.startswith("/smart-sizing") for arg in extra):
         args.append("/dynamic-resolution")
     if profile.multimon:
         args.append("+multimon")
@@ -99,11 +107,7 @@ def build_command(
     if profile.program:
         args.append(f"/shell:{profile.program}")
 
-    if profile.extra_arguments.strip():
-        try:
-            args += shlex.split(profile.extra_arguments)
-        except ValueError as error:
-            raise CommandError(f"The extra arguments are not valid: {error}.") from None
+    args += extra
     if any(("\n" in arg or "\r" in arg) for arg in args):
         raise CommandError("A setting contains a line break, which xfreerdp cannot take.")
     return args

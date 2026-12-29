@@ -131,33 +131,24 @@ def wsl_sdl_environment(
 
 
 def wsl_sdl_arguments(command: list[str], profile: Profile) -> list[str]:
-    """`command` changed so the SDL client's window works when WSL maximizes or resizes it.
+    """`command` changed so the SDL client's picture survives a resized or maximized window.
 
-    With a fixed size the SDL client locks its window to that size, yet Windows still
-    maximizes it, and WSL's display server then drops the client for drawing at the old size
-    ("xdg_surface buffer does not match the configured maximized state"). Scaling the picture
-    to the window (`/smart-sizing`) keeps the window resizable.
+    The remote screen takes the window's size, which can be odd (1920x995 maximized). An H.264
+    picture of odd height decodes one row short, and FreeRDP 3.33 then throws every frame away
+    ("avc420_decompress failure: -1015"): the window stays black. The progressive codec has no
+    such limit, and KDE's krdp falls back to it when H.264 is not offered, so only it is
+    offered (`/gfx:progressive`).
 
-    With "follow the window size" the remote screen takes the window's size, which can be odd
-    (1920x995 maximized). An H.264 picture of odd height decodes one row short, and FreeRDP
-    3.33 then throws every frame away ("avc420_decompress failure: -1015"): the window stays
-    black. The progressive codec has no such limit, and KDE's krdp falls back to it when H.264
-    is not offered, so only it is offered (`/gfx:progressive`).
-
-    Full screen is left alone (the screen's size is even), and so is any size or `/gfx` option
-    in the extra arguments.
+    Full screen is left alone (the screen's size is even), and so is a `/gfx` option in the
+    extra arguments.
     """
     if profile.fullscreen or profile.multimon:
         return command
     split = len(command) - len(_extra_arguments(profile))
     own, extra = command[:split], command[split:]
-    if profile.resolution_mode == "fixed":
-        option, chosen = "/smart-sizing", ("/smart-sizing", "/dynamic-resolution")
-    else:
-        option, chosen = "/gfx:progressive", ("/gfx", "-gfx", "+gfx")
-    if any(arg.startswith(chosen) for arg in extra):
+    if any(arg.startswith(("/gfx", "-gfx", "+gfx")) for arg in extra):
         return command
-    return [*own, option, *extra]
+    return [*own, "/gfx:progressive", *extra]
 
 
 def remembered_window_arguments(
