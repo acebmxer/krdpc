@@ -23,6 +23,8 @@ remote computers and opens each one with FreeRDP's `xfreerdp`. It is laid out
 and behaves like Remmina's main window, but it is built with Qt and follows your
 KDE theme.
 
+![The main window in the dark theme: eight saved computers with their group, labels, server and when each was last used](docs/images/main-dark.png)
+
 **Status:** version 0.1.1 is the latest release. Install it from a package for your
 distribution (below), or from a clone of this repository.
 
@@ -59,6 +61,17 @@ type the address and options every time. krdpc adds that screen and nothing else
 - Show a plain error if `xfreerdp` is missing or exits with an error.
 - Update itself: when a newer release is out, krdpc offers to download and install
   it, with an option to include beta versions.
+
+## Screenshots
+
+Taken with made-up computers.
+
+| | |
+| --- | --- |
+| ![The Basic tab of the edit window in the dark theme, with the resolution set to 1920 × 1080](docs/images/edit-basic-dark.png) | ![The Advanced tab of the edit window in the light theme](docs/images/edit-advanced-light.png) |
+| Editing a computer: the Basic tab | The Advanced tab: security, gateway, network and more (light theme) |
+| ![The main window in the light theme](docs/images/main-light.png) | ![The Preferences window in the dark theme](docs/images/preferences-dark.png) |
+| The main window in the light theme | Preferences |
 
 ## What it does not do
 
