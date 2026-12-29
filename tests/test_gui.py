@@ -117,6 +117,19 @@ def test_icons_are_light_when_krdpc_starts_dark_and_hidden(one_colour_icons, sto
     assert icon_colours(win) == {theme.palette("dark").buttonText().color().name()}
 
 
+def test_button_icons_follow_the_colours_setting(qapp, store, monkeypatch):
+    seen = []
+    monkeypatch.setattr("krdpc.mainwindow.fill_missing_icons", lambda: seen.append(theme.is_dark()))
+    try:
+        theme.apply("light")
+        preferences = PreferencesStore(store.directory)
+        preferences.save(Preferences(theme="dark"))
+        MainWindow(store, passwords=PasswordStore(), preferences=preferences)
+        assert seen[-1] is True
+    finally:
+        theme.apply("system")
+
+
 def test_tray_menu_keeps_the_desktops_colours(one_colour_icons, qapp, store, monkeypatch):
     theme.apply("light")  # the desktop's colours
     monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", lambda: True)

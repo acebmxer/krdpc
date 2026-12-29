@@ -70,6 +70,12 @@ def palette(name: str) -> QPalette:
     return result
 
 
+def is_dark() -> bool:
+    """Whether the colours in use now, krdpc's own or the desktop's, are dark."""
+    now = QGuiApplication.palette()
+    return now.window().color().lightness() < now.windowText().color().lightness()
+
+
 def apply(name: str) -> None:
     """Use the chosen colours now; "system" (or anything unknown) gives the desktop's back."""
     app = QGuiApplication.instance()

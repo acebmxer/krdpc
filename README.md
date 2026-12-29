@@ -13,7 +13,7 @@
 [![KDE Plasma](https://img.shields.io/badge/KDE-Plasma-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
 [![FreeRDP](https://img.shields.io/badge/FreeRDP-xfreerdp-informational)](https://www.freerdp.com/)
 [![Platform: Linux](https://img.shields.io/badge/platform-linux-333333?logo=linux&logoColor=white)](#requirements)
-[![Tests](https://img.shields.io/badge/tests-344%20unit-informational)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-346%20unit-informational)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
 [![Lint: Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](ruff.toml)
 
 **Website:** [krdpc.pozzatech.com](https://krdpc.pozzatech.com/)

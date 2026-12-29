@@ -1,5 +1,6 @@
 from PySide6.QtGui import QColor, QIcon, QPalette, QPixmap
 
+from krdpc import theme
 from krdpc.icons import fill_missing_icons, installed_theme, symbolic_icon, tint
 
 
@@ -70,6 +71,18 @@ def test_without_a_desktop_theme_breeze_fills_the_gaps(qapp, monkeypatch, tmp_pa
     fallback = FallbackTheme(monkeypatch, "hicolor")
     fill_missing_icons()
     assert fallback.name == "breeze"
+
+
+def test_the_breeze_set_matches_the_colours(qapp, monkeypatch, tmp_path):
+    icon_themes(monkeypatch, tmp_path, "breeze", "breeze-dark")
+    fallback = FallbackTheme(monkeypatch, "hicolor")
+    try:
+        for colours, expected in (("dark", "breeze-dark"), ("light", "breeze")):
+            theme.apply(colours)
+            fill_missing_icons()
+            assert fallback.name == expected
+    finally:
+        theme.apply("system")
 
 
 def test_a_fallback_the_desktop_set_is_kept(qapp, monkeypatch, tmp_path):

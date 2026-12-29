@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
 from krdpc import autostart, theme, updates
 from krdpc.certificate import CertificateInfo, format_thumbprint
 from krdpc.editdialog import EditDialog
-from krdpc.icons import symbolic_icon
+from krdpc.icons import fill_missing_icons, symbolic_icon
 from krdpc.launcher import Launcher, running_under_wsl, x11_display_available
 from krdpc.passworddialog import PasswordDialog
 from krdpc.passwords import PasswordStore, PasswordStoreError, gateway_key, password_key
@@ -281,7 +281,11 @@ class MainWindow(QMainWindow):
         self.addToolBar(bar)
 
     def _paint_icons(self) -> None:
-        """Paint the one-colour icons in the text colour krdpc uses now."""
+        """Paint the one-colour icons in the text colour krdpc uses now.
+
+        The other windows' button icons come from the icon theme, so that has to match too.
+        """
+        fill_missing_icons()
         # Not self.palette(): a window that was never shown still has the old colours.
         palette = QApplication.palette()
         for owner, name, fallback in self._icons:
