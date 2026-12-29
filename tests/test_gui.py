@@ -222,20 +222,65 @@ def test_dialog_roundtrips_a_profile(qapp):
     assert EditDialog(original).profile() == original
 
 
-def test_dialog_fixed_size_enables_the_size_boxes(qapp):
+def resolution_labels(dialog):
+    return [dialog._resolution.itemText(i) for i in range(dialog._resolution.count())]
+
+
+def test_dialog_offers_preset_sizes_and_custom(qapp):
+    labels = resolution_labels(EditDialog(computer("A")))
+    assert labels[0] == "Follow the window size"
+    assert labels[-1] == "Custom"
+    assert {"1280 × 720", "1920 × 1080", "2560 × 1440", "3840 × 2160"} <= set(labels)
+
+
+def test_dialog_saves_the_preset_size_picked(qapp):
     dialog = EditDialog(computer("A"))
-    assert not dialog._widgets["resolution_width"].isEnabled()
-    dialog._widgets["resolution_mode"].setCurrentIndex(1)
-    assert dialog._widgets["resolution_width"].isEnabled()
+    dialog._resolution.setCurrentText("2560 × 1440")
+    assert dialog._custom_size.isHidden()
+    saved = dialog.profile()
+    assert saved.resolution_mode == "fixed"
+    assert (saved.resolution_width, saved.resolution_height) == (2560, 1440)
+    dialog._resolution.setCurrentText("Follow the window size")
+    assert dialog.profile().resolution_mode == "dynamic"
+
+
+def test_dialog_custom_size_shows_the_size_boxes(qapp):
+    dialog = EditDialog(computer("A"))
+    assert dialog._custom_size.isHidden()
+    dialog._resolution.setCurrentText("1600 × 900")
+    dialog._resolution.setCurrentText("Custom")
+    assert not dialog._custom_size.isHidden()
+    assert dialog._widgets["resolution_width"].value() == 1600
+    dialog._widgets["resolution_width"].setValue(1500)
+    saved = dialog.profile()
+    assert saved.resolution_mode == "fixed"
+    assert (saved.resolution_width, saved.resolution_height) == (1500, 900)
+
+
+@pytest.mark.parametrize(
+    "mode, width, height, label",
+    [
+        ("dynamic", 1920, 1080, "Follow the window size"),
+        ("fixed", 1920, 1080, "1920 × 1080"),
+        ("fixed", 1234, 777, "Custom"),
+    ],
+)
+def test_dialog_shows_and_keeps_a_saved_size(qapp, mode, width, height, label):
+    original = computer("A", resolution_mode=mode, resolution_width=width, resolution_height=height)
+    dialog = EditDialog(original)
+    assert dialog._resolution.currentText() == label
+    assert dialog._custom_size.isHidden() == (label != "Custom")
+    assert dialog.profile() == original
 
 
 def test_dialog_lock_disables_everything_but_the_lock(qapp):
     dialog = EditDialog(computer("A", locked=True))
     assert not dialog._widgets["name"].isEnabled()
+    assert not dialog._resolution.isEnabled()
     assert dialog._widgets["locked"].isEnabled()
     dialog._widgets["locked"].setChecked(False)
     assert dialog._widgets["name"].isEnabled()
-    assert not dialog._widgets["resolution_width"].isEnabled()  # dynamic mode
+    assert dialog._resolution.isEnabled()
 
 
 def test_dialog_refuses_to_save_without_name_or_server(qapp, monkeypatch):

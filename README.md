@@ -31,8 +31,9 @@ type the address and options every time. krdpc adds that screen and nothing else
   protocol and last used.
 - Search the list as you type.
 - Add, edit, duplicate and delete entries in a tabbed dialog (basic, advanced,
-  behaviour, notes) covering the usual RDP options: user and domain, resolution,
-  colour depth, sound, clipboard, shared folders, gateway, security and more.
+  behaviour, notes) covering the usual RDP options: user and domain, resolution
+  (a list of common sizes, or your own), colour depth, sound, clipboard, shared
+  folders, gateway, security and more.
 - Connect with a double-click or the Connect button: krdpc starts `xfreerdp` with
   the saved options, and dynamic resolution if you want it, so the desktop
   follows the window size.

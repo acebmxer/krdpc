@@ -12,6 +12,9 @@ one with FreeRDP's `xfreerdp`.
 
 ### Fixed
 
+- **The resolution had to be typed in.** Resolution in the edit window is now one list: follow the
+  window size, the common screen sizes from 1024 × 768 to 3840 × 2160, or **Custom** for any other
+  size. The width and height boxes only show for Custom. Saved computers keep their size (#31).
 - **A computer with a new certificate failing to connect, with no question asked.** When a
   computer's certificate changed since the last visit, or with FreeRDP 3.34 even for a first visit,
   `xfreerdp` printed its "Do you trust the above certificate?" question and waited for an answer
