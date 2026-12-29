@@ -3,14 +3,16 @@ import dataclasses
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon, QPixmap
-from PySide6.QtWidgets import QLabel, QMessageBox, QToolButton
+from PySide6.QtWidgets import QLabel, QMessageBox, QSystemTrayIcon, QToolButton
 
+from krdpc import theme
 from krdpc.certificate import CertificateInfo
 from krdpc.editdialog import EditDialog
 from krdpc.launcher import Launcher
 from krdpc.mainwindow import MainWindow
 from krdpc.passworddialog import PasswordDialog
 from krdpc.passwords import PasswordStore, password_key
+from krdpc.preferences import Preferences, PreferencesStore
 from krdpc.preferencesdialog import PreferencesDialog
 from krdpc.profile import Profile
 from krdpc.updates import Installed
@@ -89,6 +91,55 @@ def test_main_menu_button_shows_the_icon_when_there_is_one(qapp, store, monkeypa
     button = main_menu_button(make_window(store, monkeypatch, QIcon(pixmap)))
     assert not button.icon().isNull()
     assert button.text() == ""
+
+
+def icon_colours(win):
+    """The colours of the toolbar and menu icons."""
+    icons = [win.new_action.icon(), win.quit_action.icon(), main_menu_button(win).icon()]
+    return {icon.pixmap(22, 22).toImage().pixelColor(5, 5).name() for icon in icons}
+
+
+@pytest.fixture
+def one_colour_icons(qapp, monkeypatch):
+    """Every theme icon is a black square; the desktop's colours come back after the test."""
+    pixmap = QPixmap(22, 22)
+    pixmap.fill(QColor("black"))
+    monkeypatch.setattr(QIcon, "fromTheme", lambda *_a: QIcon(pixmap))
+    yield
+    theme.apply("system")
+
+
+def test_icons_are_light_when_krdpc_starts_dark_and_hidden(one_colour_icons, store):
+    theme.apply("light")  # the desktop's colours
+    preferences = PreferencesStore(store.directory)
+    preferences.save(Preferences(theme="dark"))
+    win = MainWindow(store, passwords=PasswordStore(), preferences=preferences)
+    assert icon_colours(win) == {theme.palette("dark").buttonText().color().name()}
+
+
+def test_tray_menu_keeps_the_desktops_colours(one_colour_icons, qapp, store, monkeypatch):
+    theme.apply("light")  # the desktop's colours
+    monkeypatch.setattr(QSystemTrayIcon, "isSystemTrayAvailable", lambda: True)
+    preferences = PreferencesStore(store.directory)
+    preferences.save(Preferences(theme="dark", show_tray=True))
+    win = MainWindow(store, passwords=PasswordStore(), preferences=preferences)
+    entries = {entry.text(): entry for entry in win._tray.contextMenu().actions()}
+    for text in ("New computer", "Quit"):
+        colour = entries[text].icon().pixmap(22, 22).toImage().pixelColor(5, 5).name()
+        assert colour == theme.palette("light").buttonText().color().name()
+    quits = []
+    monkeypatch.setattr(win, "close", lambda: quits.append(True) or False)
+    entries["Quit"].trigger()
+    assert quits == [True]
+
+
+def test_icons_follow_a_change_of_colours(one_colour_icons, qapp, store):
+    win = MainWindow(store, passwords=PasswordStore())
+    win.show()
+    for name in ("light", "dark", "light"):
+        theme.apply(name)
+        qapp.processEvents()
+        assert icon_colours(win) == {theme.palette(name).buttonText().color().name()}
 
 
 def test_lists_computers_sorted_by_name_ignoring_case(window):
@@ -724,7 +775,6 @@ def test_quitting_can_be_cancelled_while_connections_are_open(window, monkeypatc
 
 def test_start_at_login_that_cannot_be_written_is_reported(window, monkeypatch):
     from krdpc import autostart
-    from krdpc.preferences import Preferences
 
     def refuse(_enabled):
         raise OSError("read-only folder")

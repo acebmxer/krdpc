@@ -12,6 +12,9 @@ one with FreeRDP's `xfreerdp`.
 
 ### Fixed
 
+- **Black toolbar icons on a dark window.** With **Colours** set to Dark in Preferences on a
+  light desktop, the icons at the top of the main window and in its menus stayed black. They now
+  change with the colours, at start and while krdpc is running (#33).
 - **The "Remember it in KDE Wallet" line cut off in the edit window.** The window could be made
   narrower than its contents, so the end of the longest line was missing. It now stays wide enough
   for every line, also with a larger font (#32).
