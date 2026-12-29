@@ -10,6 +10,7 @@ import sys
 import time
 from collections import deque
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
@@ -116,7 +117,11 @@ _WSL_SDL_ENVIRONMENT = {"LIBGL_ALWAYS_SOFTWARE": "1"}
 # "cairo" frame with the shadow painted almost invisible (packaging/libdecor), and
 # LIBDECOR_PLUGIN_DIR makes the SDL client use it. The file is built for x86_64, so it is
 # used only there; elsewhere the normal frame stays.
+#
+# The same frame maximizes the window whose title `_MAXIMIZE_VARIABLE` names: the SDL client has
+# no option that does, and a window merely as large as a maximized one does not fit (#37).
 WINDOW_FRAME_DIRECTORY = "/usr/lib/krdpc/libdecor"
+_MAXIMIZE_VARIABLE = "KRDPC_MAXIMIZE"
 
 
 def wsl_sdl_environment(
@@ -162,6 +167,12 @@ def remembered_window_arguments(
     own, extra = command[:split], command[split:]
     log = sdl_log_arguments(extra) if sdl else []
     return [*own, *window_arguments(profile, window, extra), *log, *extra]
+
+
+def _window_title(command: list[str]) -> str:
+    """The session window's title: the last `/t:` (or `/title:`) on the command line."""
+    titles = [a.partition(":")[2] for a in command if a.startswith(("/t:", "/title:"))]
+    return titles[-1] if titles else ""
 
 
 def _extra_arguments(profile: Profile) -> list[str]:
@@ -291,6 +302,7 @@ class Launcher(QObject):
         recall_window: Callable[[Profile], SessionWindow | None] = lambda _profile: None,
         remember_window: Callable[[Profile, SessionWindow], None] = lambda _profile, _window: None,
         read_window: Callable[[int], SessionWindow | None] = read_session_window,
+        screen_widths: Callable[[], list[int]] = list,
     ) -> None:
         """`has_x11_display` decides between xfreerdp and the SDL client, and `under_wsl`
         whether the SDL client needs software rendering and the options of
@@ -298,7 +310,10 @@ class Launcher(QObject):
 
         While `remembering_windows()` is true, an xfreerdp window's size is read as the session
         runs (`read_window`, given the process id), handed to `remember_window` when it ends and
-        asked back from `recall_window` for the next connection."""
+        asked back from `recall_window` for the next connection.
+
+        `screen_widths` gives the width of each screen: under WSL an SDL window as wide as one
+        is a maximized one, which is all there is to tell it by."""
         super().__init__(parent)
         self._store = store
         self._find = find_executable
@@ -308,6 +323,7 @@ class Launcher(QObject):
         self._recall_window = recall_window
         self._remember_window = remember_window
         self._read_window = read_window
+        self._screen_widths = screen_widths
         self._runs: list[_Run] = []
         self._stopping = False
 
@@ -382,6 +398,8 @@ class Launcher(QObject):
             for name, value in wsl_sdl_environment().items():
                 if not environment.contains(name):  # a value the user set is kept
                     environment.insert(name, value)
+            if "+workarea" in command:
+                environment.insert(_MAXIMIZE_VARIABLE, _window_title(command))
             process.setProcessEnvironment(environment)
         run = _Run(profile, process)
         run.reads_sizes = SDL_LOG_OPTION in command
@@ -429,6 +447,8 @@ class Launcher(QObject):
             if not is_debug_line(line):
                 kept.append(line)
             elif (size := layout_size(line)) is not None:
+                if self._under_wsl() and size.width in self._screen_widths():
+                    size = replace(size, maximized=True)
                 run.window = size
         return "".join(kept)
 

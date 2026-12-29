@@ -1,7 +1,9 @@
 #!/bin/sh
 # Builds krdpc's window-frame plugin: libdecor's own "cairo" frame with the drop shadow
-# painted almost invisible (no-shadow.patch). Under WSL, WSLg leaves a stale copy of the
-# shadow on screen after the SDL client's window is maximized or resized (issue #28).
+# painted almost invisible, which also maximizes the window titled as KRDPC_MAXIMIZE
+# says (no-shadow.patch). Under WSL, WSLg leaves a stale copy of the shadow on screen after the
+# SDL client's window is maximized or resized (issue #28), and the client cannot open a
+# window maximized (#37).
 #
 #   build-plugin.sh <libdecor version> <out-dir>
 #

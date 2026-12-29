@@ -47,7 +47,7 @@ type the address and options every time. krdpc adds that screen and nothing else
   the saved options. The session opens at the resolution you chose, and the remote
   desktop follows the window when you resize or maximize it.
 - Reopen each session window at the size you left it, or maximized (under WSL, where
-  FreeRDP's SDL client is used, at the same size rather than maximized).
+  FreeRDP's SDL client is used, maximizing again needs an x86_64 package of krdpc).
 - Ask for the password when you connect, or remember it in KDE Wallet if you tick
   the box. The password is never written into the profile file or put on the
   `xfreerdp` command line.

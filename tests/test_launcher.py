@@ -6,6 +6,7 @@ from test_certificate import CHANGED_OUTPUT
 
 from krdpc.launcher import Launcher, explain_exit
 from krdpc.profile import Profile
+from krdpc.sessionwindow import SessionWindow
 
 
 def wait_for(condition, seconds=10):
@@ -673,3 +674,57 @@ def test_a_plugin_directory_the_user_set_is_kept(qapp, store, tmp_path, events, 
     runner.connect_to(saved(store))
     wait_for(lambda: events["ended"])
     assert (tmp_path / "dir").read_text().strip() == "/somewhere/else"
+
+
+@pytest.mark.parametrize(
+    ("under_wsl", "workarea", "expected"),
+    [(True, True, "Dev"), (True, False, ""), (False, True, "")],
+)
+def test_the_packaged_frame_is_asked_to_maximize_only_under_wsl(
+    qapp, store, tmp_path, events, monkeypatch, under_wsl, workarea, expected
+):
+    """A computer that opens maximized tells the window frame to maximize it (#37)."""
+    monkeypatch.delenv("KRDPC_MAXIMIZE", raising=False)
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(f'#!/bin/sh\ncat > /dev/null\necho "$KRDPC_MAXIMIZE" > "{tmp_path}/max"\n')
+    script.chmod(0o755)
+    runner = Launcher(
+        store,
+        find_executable={"sdl-freerdp": str(script)}.get,
+        has_x11_display=lambda: False,
+        under_wsl=lambda: under_wsl,
+    )
+    runner.ended.connect(events["ended"].append)
+    runner.connect_to(saved(store, maximize=workarea))
+    wait_for(lambda: events["ended"])
+    assert (tmp_path / "max").read_text().strip() == expected
+
+
+@pytest.mark.parametrize(
+    ("width", "under_wsl", "maximized"),
+    [(1920, True, True), (1222, True, False), (1920, False, False)],
+)
+def test_an_sdl_window_as_wide_as_the_screen_is_remembered_as_maximized(
+    qapp, store, tmp_path, events, width, under_wsl, maximized
+):
+    """The SDL client reports only a size, so the screen's width says it was maximized (#37)."""
+    line = (
+        f"[DEBUG][disp] - [disp_send_display_control_monitor_layout_pdu]: 0: Flags W/H={width}x1008"
+    )
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(f"#!/bin/sh\ncat > /dev/null\necho '{line}'\n")
+    script.chmod(0o755)
+    kept = []
+    runner = Launcher(
+        store,
+        find_executable={"sdl-freerdp": str(script)}.get,
+        has_x11_display=lambda: False,
+        under_wsl=lambda: under_wsl,
+        remembering_windows=lambda: True,
+        remember_window=lambda _profile, window: kept.append(window),
+        screen_widths=lambda: [1920],
+    )
+    runner.ended.connect(events["ended"].append)
+    runner.connect_to(saved(store))
+    wait_for(lambda: events["ended"])
+    assert kept == [SessionWindow(width, 1008, maximized)]

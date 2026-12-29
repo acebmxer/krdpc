@@ -12,6 +12,10 @@ one with FreeRDP's `xfreerdp`.
 
 ### Fixed
 
+- **A maximized window under WSL reopening too big for the screen.** A session window closed
+  while maximized opened again as an ordinary window of that size, with the bottom of the remote
+  desktop off the screen. It now opens maximized, and so does a computer set to open maximized
+  (x86_64 packages) (#37).
 - **The session window locked to the chosen resolution.** With a resolution picked for a computer,
   its window could not be resized or maximized. The chosen resolution is now the size the session
   opens at: the window resizes and maximizes like any other, and the remote desktop follows it.

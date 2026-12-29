@@ -1,7 +1,16 @@
 diff --git a/src/plugins/cairo/libdecor-cairo.c b/src/plugins/cairo/libdecor-cairo.c
---- a/src/plugins/cairo/libdecor-cairo.c	2025-12-16 09:21:49.000000000 +0000
-+++ b/src/plugins/cairo/libdecor-cairo.c	2026-12-11 18:50:07.450566977 +0000
-@@ -53,14 +53,14 @@
+index 5978d43..63be046 100644
+--- a/src/plugins/cairo/libdecor-cairo.c
++++ b/src/plugins/cairo/libdecor-cairo.c
+@@ -33,6 +33,7 @@
+ #include <sys/mman.h>
+ #include <unistd.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <errno.h>
+ #include <limits.h>
+ #include <wayland-cursor.h>
+@@ -53,14 +54,14 @@ static const size_t BUTTON_WIDTH = 32;
  static const size_t SYM_DIM = 14;
  
  static const uint32_t COL_TITLE = 0xFF080706;
@@ -23,7 +32,7 @@ diff --git a/src/plugins/cairo/libdecor-cairo.c b/src/plugins/cairo/libdecor-cai
  
  static const uint32_t DOUBLE_CLICK_TIME_MS = 400;
  
-@@ -1253,7 +1253,14 @@
+@@ -1253,7 +1254,14 @@ draw_component_content(struct libdecor_frame_cairo *frame_cairo,
  	case NONE:
  		break;
  	case SHADOW:
@@ -39,3 +48,23 @@ diff --git a/src/plugins/cairo/libdecor-cairo.c b/src/plugins/cairo/libdecor-cai
  			render_shadow(cr,
  				      frame_cairo->shadow_blur,
  				      -(int)SHADOW_MARGIN/2,
+@@ -1713,6 +1721,19 @@ libdecor_plugin_cairo_frame_commit(struct libdecor_plugin *plugin,
+ 	enum decoration_type old_decoration_type;
+ 	enum decoration_type new_decoration_type;
+ 
++	/* krdpc: the SDL client cannot open a window maximized, and under WSL an ordinary
++	 * window of that size does not fit on the screen, so krdpc asks for it here, naming
++	 * the session window by its title (the client's other windows stay as they are).
++	 * Once: after that the window is the user's to restore. */
++	static bool maximize_done;
++	const char *maximize_title = getenv("KRDPC_MAXIMIZE");
++	const char *frame_title = libdecor_frame_get_title(frame);
++	if (!maximize_done && maximize_title && frame_title &&
++	    strcmp(maximize_title, frame_title) == 0) {
++		maximize_done = true;
++		libdecor_frame_set_maximized(frame);
++	}
++
+ 	old_window_state = frame_cairo->window_state;
+ 	new_window_state = libdecor_frame_get_window_state(frame);
+ 
