@@ -17,9 +17,10 @@ one with FreeRDP's `xfreerdp`.
   desktop off the screen. It now opens maximized, and so does a computer set to open maximized
   (x86_64 packages) (#37).
 - **The session window locked to the chosen resolution.** With a resolution picked for a computer,
-  its window could not be resized or maximized. The chosen resolution is now the size the session
-  opens at: the window resizes and maximizes like any other, and the remote desktop follows it.
-  Under WSL the picture is no longer stretched to the window either (#35).
+  its window could not be resized or maximized. The window now resizes, maximizes and goes full
+  screen like any other, while the remote desktop stays at the chosen resolution and its picture is
+  scaled to the window. With **Use several monitors** the monitors set the resolution, and
+  **Follow the window size** works as before (#35).
 - **Dark button icons on a dark window without KDE.** Without a KDE desktop (for example under
   WSL), with **Colours** set to Dark, the icons on Save, Cancel and the other buttons of krdpc's
   windows were dark on dark. krdpc now uses Breeze's light icons on dark colours (#34).

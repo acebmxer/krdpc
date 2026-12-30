@@ -50,21 +50,37 @@ def test_a_trusted_certificate_is_accepted_by_its_fingerprint():
     assert "/cert:ignore" in both and not [a for a in both if "fingerprint" in a]
 
 
-def test_a_chosen_size_leaves_the_window_resizable():
-    """/size alone locks xfreerdp's window: it cannot be resized or maximized (#35)."""
+def test_a_chosen_size_is_kept_and_leaves_the_window_resizable():
+    """/size alone locks xfreerdp's window, and with /dynamic-resolution the remote desktop
+    takes the window's size instead of the chosen one (#35)."""
     args = build_command(
         make(resolution_mode="fixed", resolution_width=2560, resolution_height=1440)
     )
     assert "/size:2560x1440" in args
-    assert "/dynamic-resolution" in args
+    assert "/smart-sizing" in args
+    assert "/dynamic-resolution" not in args
+
+
+@pytest.mark.parametrize("setting", ["fullscreen", "maximize"])
+def test_a_chosen_size_is_kept_in_full_screen_and_maximized(setting):
+    args = build_command(make(resolution_mode="fixed", **{setting: True}))
+    assert "/size:1920x1080" in args and "/smart-sizing" in args
+    assert "/dynamic-resolution" not in args
+
+
+def test_several_monitors_set_the_resolution_themselves():
+    args = build_command(make(resolution_mode="fixed", multimon=True))
+    assert "/dynamic-resolution" in args and "/smart-sizing" not in args
 
 
 @pytest.mark.parametrize("mode", ["fixed", "dynamic"])
-def test_scaling_in_the_extra_arguments_replaces_dynamic_resolution(mode):
+@pytest.mark.parametrize(
+    "option", ["/smart-sizing", "+smart-sizing", "/dynamic-resolution", "+dynamic-resolution"]
+)
+def test_a_scaling_option_in_the_extra_arguments_replaces_ours(mode, option):
     """xfreerdp refuses the two together."""
-    args = build_command(make(resolution_mode=mode, extra_arguments="/smart-sizing"))
-    assert args[-1] == "/smart-sizing"
-    assert "/dynamic-resolution" not in args
+    args = build_command(make(resolution_mode=mode, extra_arguments=option))
+    assert [arg for arg in args if "smart-sizing" in arg or "dynamic-res" in arg] == [option]
 
 
 def test_window_modes():

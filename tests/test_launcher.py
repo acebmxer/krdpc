@@ -534,15 +534,15 @@ def run_and_read_arguments(store, tmp_path, events, name, under_wsl, has_x11, **
     return (tmp_path / "stdin").read_text().split("\n")
 
 
-def test_sdl_client_under_wsl_with_a_chosen_size_resizes_too(qapp, store, tmp_path, events):
+def test_sdl_client_under_wsl_with_a_chosen_size_keeps_it(qapp, store, tmp_path, events):
     """WSL drops the SDL client when a window locked to its size is maximized (#16, #35)."""
     args = run_and_read_arguments(
         store, tmp_path, events, "sdl-freerdp", True, False, resolution_mode="fixed"
     )
     assert "/size:1920x1080" in args
-    assert "/dynamic-resolution" in args
+    assert "/smart-sizing" in args
     assert "/gfx:progressive" in args
-    assert "/smart-sizing" not in args
+    assert "/dynamic-resolution" not in args
 
 
 def test_sdl_client_under_wsl_following_the_window_still_resizes(qapp, store, tmp_path, events):
@@ -577,7 +577,6 @@ def test_sdl_client_under_wsl_in_full_screen_is_left_alone(
     args = run_and_read_arguments(
         store, tmp_path, events, "sdl-freerdp", True, False, resolution_mode=mode, **setting
     )
-    assert "/smart-sizing" not in args
     assert "/gfx:progressive" not in args
 
 
@@ -629,7 +628,6 @@ def test_options_are_unchanged_elsewhere(
     args = run_and_read_arguments(
         store, tmp_path, events, name, under_wsl, has_x11, resolution_mode=mode
     )
-    assert "/smart-sizing" not in args
     assert "/gfx:progressive" not in args
 
 
@@ -728,3 +726,34 @@ def test_an_sdl_window_as_wide_as_the_screen_is_remembered_as_maximized(
     runner.connect_to(saved(store))
     wait_for(lambda: events["ended"])
     assert kept == [SessionWindow(width, 1008, maximized)]
+
+
+@pytest.mark.parametrize(
+    ("settings", "maximized"),
+    [
+        ({"resolution_mode": "fixed", "maximize": True}, True),
+        ({"resolution_mode": "fixed"}, False),
+        ({"resolution_mode": "fixed", "maximize": True, "fullscreen": True}, False),
+        ({"maximize": True}, False),  # xfreerdp does it itself
+    ],
+)
+def test_a_window_with_a_chosen_size_is_maximized_once_open(
+    qapp, store, tmp_path, events, settings, maximized
+):
+    """xfreerdp ignores +workarea while it scales the picture (#35)."""
+    answers = iter([False, True])  # no window yet, then there is one
+    asked = []
+
+    def maximize(process_id):
+        asked.append(process_id)
+        return next(answers)
+
+    launcher = Launcher(
+        store,
+        find_executable=lambda _name: fake_xfreerdp(tmp_path, "sleep 1.5"),
+        maximize_window=maximize,
+    )
+    launcher.ended.connect(events["ended"].append)
+    launcher.connect_to(saved(store, **settings))
+    wait_for(lambda: events["ended"])
+    assert len(asked) == (2 if maximized else 0)

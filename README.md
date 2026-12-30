@@ -13,7 +13,7 @@
 [![KDE Plasma](https://img.shields.io/badge/KDE-Plasma-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
 [![FreeRDP](https://img.shields.io/badge/FreeRDP-xfreerdp-informational)](https://www.freerdp.com/)
 [![Platform: Linux](https://img.shields.io/badge/platform-linux-333333?logo=linux&logoColor=white)](#requirements)
-[![Tests](https://img.shields.io/badge/tests-348%20unit-informational)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-367%20unit-informational)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
 [![Lint: Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](ruff.toml)
 
 **Website:** [krdpc.pozzatech.com](https://krdpc.pozzatech.com/)
@@ -44,8 +44,8 @@ type the address and options every time. krdpc adds that screen and nothing else
   (a list of common sizes, or your own), colour depth, sound, clipboard, shared
   folders, gateway, security and more.
 - Connect with a double-click or the Connect button: krdpc starts `xfreerdp` with
-  the saved options. The session opens at the resolution you chose, and the remote
-  desktop follows the window when you resize or maximize it.
+  the saved options. The remote desktop keeps the resolution you chose, scaled to
+  the window at any size, or follows the window when you resize or maximize it.
 - Reopen each session window at the size you left it, or maximized (under WSL, where
   FreeRDP's SDL client is used, maximizing again needs an x86_64 package of krdpc).
 - Ask for the password when you connect, or remember it in KDE Wallet if you tick

@@ -83,8 +83,31 @@ def window_arguments(profile: Profile, window: SessionWindow | None, extra: list
 # ---- reading a window ---------------------------------------------------------------------
 
 
+_MAXIMIZED_STATES = (b"_NET_WM_STATE_MAXIMIZED_HORZ", b"_NET_WM_STATE_MAXIMIZED_VERT")
+
+
+class _ClientMessage(ctypes.Structure):
+    """Xlib's XClientMessageEvent, padded to the size of an XEvent (24 longs)."""
+
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("window", ctypes.c_ulong),
+        ("message_type", ctypes.c_ulong),
+        ("format", ctypes.c_int),
+        ("data", ctypes.c_long * 5),
+        ("padding", ctypes.c_long * 12),
+    ]
+
+
 class _X11:
-    """Just enough of libX11 to read a window's size, state and process."""
+    """Just enough of libX11 to read a window's size, state and process, and to maximize it."""
+
+    CLIENT_MESSAGE = 33
+    # SubstructureNotifyMask | SubstructureRedirectMask: how a window manager is addressed.
+    TO_WINDOW_MANAGER = (1 << 19) | (1 << 20)
 
     ANY_PROPERTY_TYPE = 0
     SUCCESS = 0
@@ -124,6 +147,31 @@ class _X11:
             ctypes.POINTER(ctypes.c_uint),
             ctypes.POINTER(ctypes.c_uint),
         ]
+
+        library.XSendEvent.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.c_int,
+            ctypes.c_long,
+            ctypes.POINTER(_ClientMessage),
+        ]
+
+    def maximize(self, display, window: int) -> None:
+        """Ask the window manager to maximize a window (`_NET_WM_STATE`, action 1: add)."""
+        horizontal, vertical = (
+            self.lib.XInternAtom(display, name, 0) for name in _MAXIMIZED_STATES
+        )
+        message = _ClientMessage(
+            type=self.CLIENT_MESSAGE,
+            window=window,
+            message_type=self.lib.XInternAtom(display, b"_NET_WM_STATE", 0),
+            format=32,
+            data=(1, horizontal, vertical, 1, 0),
+        )
+        root = self.lib.XDefaultRootWindow(display)
+        self.lib.XSendEvent(
+            display, root, 0, self.TO_WINDOW_MANAGER, ctypes.byref(message)
+        )  # sent when the display is closed
 
     def values(self, display, window: int, name: str) -> list[int]:
         """A property made of 32-bit numbers (atoms, window ids, a process id); empty if unset."""
@@ -184,12 +232,51 @@ def _load() -> _X11 | None:
         return None
 
 
+def _session_window(x11: _X11, display, process_id: int) -> tuple[int, SessionWindow] | None:
+    """The id and state of this process's largest window, or None if it has none (yet)."""
+    root = x11.lib.XDefaultRootWindow(display)
+    maximized_atoms = {x11.lib.XInternAtom(display, name, 0) for name in _MAXIMIZED_STATES}
+    best: tuple[int, SessionWindow] | None = None
+    for window in x11.values(display, root, "_NET_CLIENT_LIST"):
+        if process_id not in x11.values(display, window, "_NET_WM_PID"):
+            continue
+        size = x11.size(display, window)
+        if size is None:
+            continue
+        state = set(x11.values(display, window, "_NET_WM_STATE"))
+        found = SessionWindow(size[0], size[1], maximized_atoms <= state)
+        if found.usable() and (
+            best is None or found.width * found.height > best[1].width * best[1].height
+        ):
+            best = window, found
+    return best
+
+
 def read_session_window(process_id: int) -> SessionWindow | None:
     """The size and maximized state of the window of this process, or None.
 
     None when there is no X11 display, the process has no window (yet) or anything about
     reading it fails: remembering the size is a convenience, never a reason to fail.
     """
+    found = _with_display(lambda x11, display: _session_window(x11, display, process_id))
+    return found[1] if found else None
+
+
+def maximize_session_window(process_id: int) -> bool:
+    """Ask the desktop to maximize the window of this process; False if there is none (yet)."""
+
+    def maximize(x11: _X11, display) -> bool:
+        found = _session_window(x11, display, process_id)
+        if found is None:
+            return False
+        x11.maximize(display, found[0])
+        return True
+
+    return bool(_with_display(maximize))
+
+
+def _with_display(action):
+    """What `action(x11, display)` returns, or None without an X11 display or if it fails."""
     x11 = _load()
     if x11 is None:
         return None
@@ -197,25 +284,7 @@ def read_session_window(process_id: int) -> SessionWindow | None:
     if not display:
         return None
     try:
-        root = x11.lib.XDefaultRootWindow(display)
-        maximized_atoms = {
-            x11.lib.XInternAtom(display, name, 0)
-            for name in (b"_NET_WM_STATE_MAXIMIZED_HORZ", b"_NET_WM_STATE_MAXIMIZED_VERT")
-        }
-        best: SessionWindow | None = None
-        for window in x11.values(display, root, "_NET_CLIENT_LIST"):
-            if process_id not in x11.values(display, window, "_NET_WM_PID"):
-                continue
-            size = x11.size(display, window)
-            if size is None:
-                continue
-            state = set(x11.values(display, window, "_NET_WM_STATE"))
-            found = SessionWindow(size[0], size[1], maximized_atoms <= state)
-            if found.usable() and (
-                best is None or found.width * found.height > best.width * best.height
-            ):
-                best = found
-        return best
+        return action(x11, display)
     except (OSError, ValueError, ctypes.ArgumentError):
         return None
     finally:

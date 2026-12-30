@@ -5,7 +5,13 @@ from krdpc import sessionwindow
 from krdpc.launcher import Launcher
 from krdpc.preferences import PreferencesStore
 from krdpc.profile import Profile
-from krdpc.sessionwindow import SessionWindow, layout_size, read_session_window, window_arguments
+from krdpc.sessionwindow import (
+    SessionWindow,
+    layout_size,
+    maximize_session_window,
+    read_session_window,
+    window_arguments,
+)
 
 
 def profile(**kwargs):
@@ -248,11 +254,13 @@ def test_the_sdl_client_is_left_alone_when_remembering_is_off(qapp, store, tmp_p
 def test_without_a_display_there_is_no_window(monkeypatch):
     monkeypatch.delenv("DISPLAY", raising=False)
     assert read_session_window(1) is None
+    assert maximize_session_window(1) is False
 
 
 def test_without_libx11_there_is_no_window(monkeypatch):
     monkeypatch.setattr(sessionwindow.ctypes.util, "find_library", lambda _name: None)
     assert read_session_window(1) is None
+    assert maximize_session_window(1) is False
 
 
 def test_a_loader_failure_is_not_an_error(monkeypatch):
@@ -261,3 +269,4 @@ def test_a_loader_failure_is_not_an_error(monkeypatch):
 
     monkeypatch.setattr(sessionwindow.ctypes, "CDLL", fail)
     assert read_session_window(1) is None
+    assert maximize_session_window(1) is False

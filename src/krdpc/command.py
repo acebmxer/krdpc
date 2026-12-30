@@ -10,6 +10,13 @@ class CommandError(ValueError):
     """A profile that cannot be turned into a command; the message is for the user."""
 
 
+# Scales the picture to the window. No size after it: with one, FreeRDP 3.34's SDL client asks
+# the remote computer for that size instead of the one in /size.
+SCALE_OPTION = "/smart-sizing"
+
+# How the picture and the window fit each other, in the ways xfreerdp accepts them.
+_FIT_OPTIONS = ("/smart-sizing", "+smart-sizing", "/dynamic-resolution", "+dynamic-resolution")
+
 # What each quality level turns off or on. xfreerdp options verified against 3.33.1.
 _QUALITY = {
     "poor": ["-wallpaper", "-themes", "-fonts"],
@@ -62,11 +69,14 @@ def build_command(
         args.append("+workarea")
     if profile.resolution_mode == "fixed":
         args.append(f"/size:{profile.resolution_width}x{profile.resolution_height}")
-    # Also with a chosen size: that is the size the window opens at. Without this option
-    # xfreerdp locks the window to it, so it cannot be resized or maximized (#35). xfreerdp
-    # refuses it together with /smart-sizing, which someone may have in their extra arguments.
-    if not any(arg.startswith("/smart-sizing") for arg in extra):
-        args.append("/dynamic-resolution")
+    # A chosen size is the remote desktop's resolution, and stays that whatever size the window
+    # is: the picture is scaled to the window. /size alone would lock the window to that size
+    # (#35), and with /dynamic-resolution the remote desktop would follow the window. Several
+    # monitors set the resolution themselves. xfreerdp refuses the two options together, so
+    # one in the extra arguments replaces ours.
+    if not any(arg.startswith(_FIT_OPTIONS) for arg in extra):
+        scaled = profile.resolution_mode == "fixed" and not profile.multimon
+        args.append(SCALE_OPTION if scaled else "/dynamic-resolution")
     if profile.multimon:
         args.append("+multimon")
     if profile.color_depth != "auto":
