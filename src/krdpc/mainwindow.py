@@ -142,7 +142,10 @@ class MainWindow(QMainWindow):
             remember_window=lambda profile, window: self._preferences_store.save_session_window(
                 profile.id, window
             ),
-            screen_widths=lambda: [s.geometry().width() for s in QGuiApplication.screens()],
+            screens=lambda: [
+                (s.geometry().width(), s.geometry().height(), s.devicePixelRatio())
+                for s in QGuiApplication.screens()
+            ],
         )
         self._launcher.started.connect(self._connection_started)
         self._launcher.failed.connect(self._show_failure)

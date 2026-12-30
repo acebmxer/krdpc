@@ -12,6 +12,24 @@ one with FreeRDP's `xfreerdp`.
 
 ### Fixed
 
+- **The window size forgotten when a resolution is picked.** The session window opened at the size
+  of the picked resolution every time, and with one as big as the screen the bottom of the remote
+  desktop was cut off. It now reopens at the size you left it, or maximized, and the remote desktop
+  stays at the picked resolution. A window that would not fit on the screen opens smaller, in the
+  same shape. A window closed in full screen reopens at the size it had before, and one enlarged by
+  hand to fill the screen reopens at that size instead of maximized (#38).
+- **A maximized window reopening unmaximized.** With **Follow the window size**, a session window
+  closed while maximized reopened as large as the screen but not maximized, and could cut off the
+  bottom of the remote desktop from then on. It now reopens maximized, and un-maximizing it gives
+  the size it had before, or 1024 × 768 if it never had another. A remembered size that does not
+  fit on the screen is no longer used. On KDE, which maximizes every new window as large as the
+  screen, the window now also opens as it was left (#39).
+- **The window too big after un-maximizing under WSL.** With **Follow the window size**, a window
+  that opened maximized became as large as the screen when it was un-maximized, with the bottom cut
+  off. It now goes back to the size it had before, or to 1024 × 768 if it never had another
+  (x86_64 packages) (#38).
+- **A title bar too short under WSL.** With a resolution picked, the title bar kept its old width
+  when the window was maximized, without its buttons (x86_64 packages) (#38).
 - **A maximized window under WSL reopening too big for the screen.** A session window closed
   while maximized opened again as an ordinary window of that size, with the bottom of the remote
   desktop off the screen. It now opens maximized, and so does a computer set to open maximized

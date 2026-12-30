@@ -3,7 +3,8 @@
 # painted almost invisible, which also maximizes the window titled as KRDPC_MAXIMIZE
 # says (no-shadow.patch). Under WSL, WSLg leaves a stale copy of the shadow on screen after the
 # SDL client's window is maximized or resized (issue #28), and the client cannot open a
-# window maximized (#37).
+# window maximized (#37). It also keeps the title bar as wide as the window, and gives the
+# window the size in KRDPC_RESTORE when it is un-maximized (#38).
 #
 #   build-plugin.sh <libdecor version> <out-dir>
 #
