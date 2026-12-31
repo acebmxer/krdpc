@@ -14,20 +14,32 @@
 # Uses podman, or docker when podman is not installed.
 set -euo pipefail
 
-usage() { echo "Usage: $0 <fedora|debian|ubuntu|arch> <package-dir>" >&2; exit 2; }
+usage() {
+    echo "Usage: $0 <fedora|debian|ubuntu|arch> <package-dir>" >&2
+    exit 2
+}
 [[ $# -eq 2 ]] || usage
 distro=$1
-packages=$(cd "$2" && pwd) || { echo "No such directory: $2" >&2; exit 2; }
+packages=$(cd "$2" && pwd) || {
+    echo "No such directory: $2" >&2
+    exit 2
+}
 launch_seconds=${LAUNCH_SECONDS:-15}
 
 engine=$(command -v podman || command -v docker || true)
-[[ -n "$engine" ]] || { echo "Needs podman or docker" >&2; exit 2; }
+[[ -n "$engine" ]] || {
+    echo "Needs podman or docker" >&2
+    exit 2
+}
 
 find_one() {
     # shellcheck disable=SC2206 # $1 is a glob pattern
     local found=("$packages"/$1)
     [[ ${#found[@]} -eq 1 && -f "${found[0]}" ]] \
-        || { echo "Expected exactly one $1 in $packages" >&2; exit 1; }
+        || {
+            echo "Expected exactly one $1 in $packages" >&2
+            exit 1
+        }
     basename "${found[0]}"
 }
 

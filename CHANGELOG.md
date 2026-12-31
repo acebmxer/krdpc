@@ -10,6 +10,11 @@ one with FreeRDP's `xfreerdp`.
 
 ## [Unreleased]
 
+### Added
+
+- **Signed releases.** GitHub signs every release file, so you can check with
+  `gh attestation verify` that a download was built from this repository. The README says how.
+
 ## [0.1.2] - 2026-12-31
 
 **A fix release.** A resolution picked for a computer now stays the remote desktop's resolution

@@ -14,7 +14,10 @@
 # Uses podman, or docker when podman is not installed.
 set -euo pipefail
 
-usage() { echo "Usage: $0 <rpm|deb|arch> <out-dir> [beta-number]" >&2; exit 2; }
+usage() {
+    echo "Usage: $0 <rpm|deb|arch> <out-dir> [beta-number]" >&2
+    exit 2
+}
 [[ $# -ge 2 && $# -le 3 ]] || usage
 format=$1
 beta=${3:-}
@@ -24,10 +27,16 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 version=$("$root/scripts/package_version.sh")
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Odd version: '$version'" >&2; exit 1; }
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+    echo "Odd version: '$version'" >&2
+    exit 1
+}
 
 engine=$(command -v podman || command -v docker || true)
-[[ -n "$engine" ]] || { echo "Needs podman or docker" >&2; exit 2; }
+[[ -n "$engine" ]] || {
+    echo "Needs podman or docker" >&2
+    exit 2
+}
 
 case "$format" in
     rpm) image=registry.fedoraproject.org/fedora:latest ;;

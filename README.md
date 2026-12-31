@@ -111,6 +111,13 @@ there; use the steps below with a virtual environment instead.
 
 krdpc then appears in the application menu under Network.
 
+Releases after 0.1.2 are signed by GitHub. To check that a file you downloaded was built
+from this repository, with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify ./krdpc-*.rpm --repo acebmxer/krdpc
+```
+
 ### Updating
 
 krdpc checks for a new version a few seconds after it starts, and **Check for

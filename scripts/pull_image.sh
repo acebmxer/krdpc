@@ -5,7 +5,10 @@
 #   scripts/pull_image.sh <engine> <image>
 set -euo pipefail
 
-[[ $# -eq 2 ]] || { echo "Usage: $0 <engine> <image>" >&2; exit 2; }
+[[ $# -eq 2 ]] || {
+    echo "Usage: $0 <engine> <image>" >&2
+    exit 2
+}
 engine=$1
 image=$2
 

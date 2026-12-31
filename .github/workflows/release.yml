@@ -9,6 +9,11 @@ run-name: ${{ inputs.description || github.event.head_commit.message || 'Release
 # main -> DRAFT stable release, tag v<version>. Starts when the version in
 #         src/krdpc/__init__.py changes on main, or by hand. Publishing the draft
 #         creates the tag, so the files are already there when it goes public.
+#         Its notes are the version's section in CHANGELOG.md; a version without one
+#         releases nothing.
+#
+# GitHub signs every file, so anyone can check that it was built here:
+#   gh attestation verify <file> --repo acebmxer/krdpc
 #
 # GitHub only offers "Run workflow" for a workflow file that is on the default branch
 # (main), so this file has to reach main before the first beta can be started.
@@ -63,6 +68,10 @@ jobs:
               changed=false
             fi
           fi
+          if [[ "$GITHUB_REF_NAME" == "main" ]] && ! .github/scripts/release-notes.sh "$now" >/dev/null; then
+            echo "::notice::CHANGELOG.md has no notes for $now yet. Not releasing."
+            changed=false
+          fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
   build:
@@ -114,7 +123,7 @@ jobs:
         run: |
           mkdir release
           for format in rpm deb arch; do
-            scripts/build_package.sh "$format" release $BETA
+            scripts/build_package.sh "$format" release ${BETA:+"$BETA"}
           done
           cd release
           sha256sum -- * > SHA256SUMS
@@ -152,6 +161,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # Both for the signature.
+      id-token: write
+      attestations: write
     steps:
       # Checkout first: on an empty workspace it clears the folder, which would delete
       # files downloaded before it.
@@ -162,6 +174,12 @@ jobs:
           name: release
           path: release
 
+      # After the smoke tests, before anyone can download them.
+      - name: Sign the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS
+
       - name: Create or refresh the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -171,14 +189,15 @@ jobs:
           tag="v$version"
           title="$tag"
           flags=(--draft)
-          notes="Stable release. Checksums for every file are in SHA256SUMS."
           if [[ "$GITHUB_REF_NAME" != "main" ]]; then
             tag="v$version-beta.$BETA_NUMBER"
             title="$tag"
             flags=(--prerelease)
             # What is new in this beta is what CHANGELOG.md lists under [Unreleased].
-            unreleased=$(awk '/^## \[Unreleased\]/{f=1; next} /^## \[/{f=0} f' CHANGELOG.md)
+            unreleased=$(.github/scripts/release-notes.sh Unreleased)
             notes=$(printf '%s\n\n%s' "Beta build from the $GITHUB_REF_NAME branch, for testing before it reaches main. Checksums for every file are in SHA256SUMS." "$unreleased")
+          else
+            notes=$(printf '%s\n\n%s' "$(.github/scripts/release-notes.sh "$version")" "Checksums for every file are in SHA256SUMS.")
           fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             # A beta is published on creation, so only a stable release is protected once public.

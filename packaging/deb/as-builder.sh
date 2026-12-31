@@ -14,7 +14,7 @@ stage="$HOME/stage"
 install -d "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/lib/python3/dist-packages" \
     "$stage/usr/share/applications" "$stage/usr/share/icons/hicolor/scalable/apps" \
     "$stage/usr/share/doc/krdpc" "$stage/usr/lib/krdpc/libdecor"
-cp -r "$src/src/krdpc" "$stage/usr/lib/python3/dist-packages/krdpc"
+cp -R "$src/src/krdpc" "$stage/usr/lib/python3/dist-packages/krdpc"
 install -m 0755 /work/plugin/libdecor-cairo.so "$stage/usr/lib/krdpc/libdecor/libdecor-cairo.so"
 install -m 0755 "$src/packaging/deb/krdpc.launcher" "$stage/usr/bin/krdpc"
 install -m 0644 "$src/data/krdpc.desktop" "$stage/usr/share/applications/krdpc.desktop"

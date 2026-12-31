@@ -45,7 +45,8 @@ they need no display.
 .venv/bin/python -m pytest
 ```
 
-CI runs the same checks.
+CI runs the same checks, and also ShellCheck and shfmt on the shell scripts and a
+security scan of the files (`.github/workflows/ci.yml`).
 
 - Add a test for a bug fix that fails without the fix.
 - Add user-facing changes to the **Unreleased** section of
@@ -82,9 +83,9 @@ prints it and every package recipe takes it from there.
   then publishes a pre-release with the files and the changelog's `[Unreleased]` notes.
 - **Stable.** Bump the version and move `[Unreleased]` into a dated section on `dev`,
   open the pull request into `main` and merge it. The workflow then makes a **draft**
-  release `v<version>` with the files attached. Check it, paste the release notes in,
-  and publish it; publishing creates the tag. It stops if the version is already
-  tagged.
+  release `v<version>` with the signed files attached and that changelog section as its
+  notes. Read it and publish it; publishing creates the tag. Without a dated section for
+  the version nothing is released, and it stops if the version is already tagged.
 
 To build and test the packages yourself (needs podman or docker):
 
