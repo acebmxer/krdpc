@@ -117,7 +117,7 @@ echo '        Issuer:      C = XX, O = Example'
 echo '        Valid from:  Jul 27 21:49:36 2026 GMT'
 echo '        Valid to:    Jul 28 21:49:36 2026 GMT'
 echo '        Thumbprint:  ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89'
-exit 143"""
+exit 143"""  # noqa: E501
 
 
 def test_an_untrusted_certificate_is_reported_instead_of_a_failure(qapp, store, tmp_path, events):
@@ -152,7 +152,7 @@ def test_a_refused_sign_in_is_reported(qapp, store, tmp_path, events):
 
 
 KRDP_REFUSAL = """echo 'Terminate with (null) due to ERROR_INFO ERRINFO_RPC_INITIATED_DISCONNECT [0x00000001]'
-exit 1"""
+exit 1"""  # noqa: E501
 
 
 def test_krdp_ending_the_session_at_once_counts_as_a_refused_sign_in(qapp, store, tmp_path, events):
@@ -190,7 +190,7 @@ def test_other_failures_are_not_sign_in_refusals(qapp, store, tmp_path, events):
 
 
 SDL_WINDOW_CLOSED = """echo '[INFO][com.freerdp.client.common] - [client_auto_reconnect_ex]: Network disconnect!'
-exit 145"""
+exit 145"""  # noqa: E501
 
 
 def test_closing_the_sdl_window_ends_the_session_quietly(qapp, store, tmp_path, events):

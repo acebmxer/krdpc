@@ -20,8 +20,9 @@ def _field(text: str, label: str) -> str:
     return match.group(1) if match else ""
 
 
-# What xfreerdp prints when the certificate is not the one it saved for that computer: the new
-# one's details, then the saved one's, instead of the "Certificate details for ..." of a first visit.
+# What xfreerdp prints when the certificate is not the one it saved for that computer: the
+# new one's details, then the saved one's, instead of the "Certificate details for ..." of a
+# first visit.
 _NEW_DETAILS = "New Certificate details:"
 _OLD_DETAILS = "Old Certificate details:"
 _CHANGED_MARKERS = ("HOST IDENTIFICATION HAS CHANGED", "has changed!!!", _NEW_DETAILS)

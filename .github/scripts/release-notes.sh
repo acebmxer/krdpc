@@ -43,4 +43,10 @@ if [ -z "$notes" ] && [ "$name" != "Unreleased" ]; then
     echo "The section [$name] in $file is empty" >&2
     exit 1
 fi
+
+# A link to a file in the repo (docs/guide.md) leads nowhere from a release page.
+if [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    files="https://github.com/$GITHUB_REPOSITORY/blob/${GITHUB_SHA:-main}"
+    notes=$(printf '%s\n' "$notes" | sed -E "s|\]\((\./)?([A-Za-z0-9_.][^):]*)\)|](${files}/\2)|g")
+fi
 printf '%s\n' "$notes"

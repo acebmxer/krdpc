@@ -324,7 +324,7 @@ def _program(run: "_Run") -> str:
 
 
 def _ended_during_sign_in(run: "_Run") -> bool:
-    """True if the server ended the session soon after starting, as krdp does for a wrong password."""
+    """True if the server ended it soon after starting, as krdp does for a wrong password."""
     return _DISCONNECT_REASON in run.text and time.monotonic() - run.started_at <= _SIGN_IN_SECONDS
 
 

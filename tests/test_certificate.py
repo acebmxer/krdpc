@@ -1,6 +1,6 @@
 from krdpc.certificate import format_thumbprint, parse_certificate
 
-THUMB = "ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67:89"
+THUMB = ":".join(["ab:cd:ef:01:23:45:67:89"] * 4)
 
 OUTPUT = f"""[00:00:00:000] [1:2] [WARN][com.freerdp.crypto] - [verify_cb]: failure
    Certificate details for 192.0.2.10:3389 (RDP-Server):
@@ -49,7 +49,7 @@ Old Certificate details:
 \tThumbprint:  88:73:78:bb:3e:64:10:b6:0f:8b:39:0c:de:40:e3:67:82:4b:a4:30:6b:0d:4c:80:49:49:f7:e7:56:fb:e1:8b
 
 The above X.509 certificate does not match the certificate used for previous connections.
-"""
+"""  # noqa: E501
 
 
 def test_reads_the_new_certificate_when_a_saved_one_has_changed():
