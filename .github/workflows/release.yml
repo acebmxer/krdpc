@@ -15,6 +15,9 @@ run-name: ${{ inputs.description || github.event.head_commit.message || 'Release
 # dev  -> only by hand (Actions -> Release -> Run workflow, branch dev). A beta
 #         pre-release, tag v<version>-beta.<n>, n counting up per version, published
 #         at once with the files attached. Pre-releases are never "latest".
+#
+# A run started by hand needs a title, and it has to be the exact tag it makes:
+# v<version>-beta.<n> on dev, v<version> on main.
 on:
   push:
     branches: [main]
@@ -22,8 +25,8 @@ on:
   workflow_dispatch:
     inputs:
       description:
-        description: Title shown in the Actions run list (optional)
-        required: false
+        description: Title shown in the Actions run list
+        required: true
         type: string
 
 permissions:
@@ -92,6 +95,19 @@ jobs:
             | sed -n 's|.*-beta\.\([0-9]*\)$|\1|p' | sort -n | tail -1)
           echo "n=$(( ${last:-0} + 1 ))" >> "$GITHUB_OUTPUT"
 
+      # A finished run cannot be renamed, so a wrong title stops here.
+      - name: Stop if the title is not the name of this build
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TITLE: ${{ inputs.description }}
+          BETA: ${{ steps.beta.outputs.n }}
+        run: |
+          want="v$(scripts/package_version.sh)${BETA:+-beta.$BETA}"
+          if [ "$TITLE" != "$want" ]; then
+            echo "::error::The title must be $want (it was '$TITLE'). Run the workflow again with that title."
+            exit 1
+          fi
+
       - name: Build the packages
         env:
           BETA: ${{ steps.beta.outputs.n }}
@@ -153,12 +169,12 @@ jobs:
         run: |
           version=$(scripts/package_version.sh)
           tag="v$version"
-          title="krdpc $tag (stable)"
+          title="$tag"
           flags=(--draft)
           notes="Stable release. Checksums for every file are in SHA256SUMS."
           if [[ "$GITHUB_REF_NAME" != "main" ]]; then
             tag="v$version-beta.$BETA_NUMBER"
-            title="krdpc $tag"
+            title="$tag"
             flags=(--prerelease)
             # What is new in this beta is what CHANGELOG.md lists under [Unreleased].
             unreleased=$(awk '/^## \[Unreleased\]/{f=1; next} /^## \[/{f=0} f' CHANGELOG.md)

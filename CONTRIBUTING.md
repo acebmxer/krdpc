@@ -1,4 +1,31 @@
-# Contributing
+# Contributing to krdpc
+
+Thanks for helping. A few rules keep pull requests easy to merge.
+
+## Reporting a bug or asking for a feature
+
+Open an issue and pick **Bug report** or **Feature request**. Fill in the
+version and logs sections; they are usually what a fix depends on.
+
+## Open pull requests against `dev`, not `main`
+
+All work lands on `dev` first. `main` only receives `dev` when a release is
+cut, and after that `dev` is moved forward to match `main` automatically. A
+pull request merged straight into `main` breaks that step, so it will be
+retargeted to `dev` before it is merged.
+
+When you open the pull request, set **base** to `dev`. If you already opened
+it against `main`, click **Edit** next to the title and change the base branch.
+
+Start your branch from the current `dev`:
+
+```bash
+git fetch origin
+git switch -c my-fix origin/dev
+```
+
+Code on `dev` can differ a lot from `main`. Check that what you are fixing
+still looks the same on `dev`.
 
 ## Development setup
 
@@ -10,9 +37,7 @@ python3 -m venv .venv
 Run it with `.venv/bin/krdpc`. The tests draw the windows without a screen, so
 they need no display.
 
-## Before opening a pull request
-
-The same checks CI runs:
+## Before you open it
 
 ```bash
 .venv/bin/ruff check .
@@ -20,19 +45,18 @@ The same checks CI runs:
 .venv/bin/python -m pytest
 ```
 
-## Conventions
+CI runs the same checks.
 
-**Pull requests target `dev`.** `main` only moves when a release is merged.
-
-**Update the CHANGELOG in the same pass.** Every user-facing change gets an
-entry under `## [Unreleased]`, in the right subsection, newest first.
-Repository plumbing (CI config, issue templates, editor settings) gets no
-entry.
-
-**Documentation ships with the code**, not after it.
-
-**Never commit real connection details.** Use made-up names, addresses and
-usernames in tests, fixtures and screenshots.
+- Add a test for a bug fix that fails without the fix.
+- Add user-facing changes to the **Unreleased** section of
+  [CHANGELOG.md](CHANGELOG.md), in the style of the entries already there.
+- Keep one change per pull request. If a fix closes an issue, write
+  `Fixes #<number>` in the description.
+- Update the documentation in the same pull request as the code.
+- Repository plumbing (CI config, issue templates, editor settings) gets no
+  changelog entry.
+- Never commit real connection details. Use made-up names, addresses and
+  usernames in tests, fixtures and screenshots.
 
 ## Commit messages
 
@@ -50,12 +74,12 @@ moves `dev` up to `main`, so GitHub's merge commit does not leave `dev` behind.
 The version is kept in one place, `src/krdpc/__init__.py`; `scripts/package_version.sh`
 prints it and every package recipe takes it from there.
 
-- **Beta.** (The workflow file must already be on `main`: GitHub only shows **Run
-  workflow** for files on the default branch.) On GitHub: Actions, **Release**, **Run workflow**, branch `dev`. It
-  builds the `.rpm`, `.deb` and Arch package, installs each in a clean Fedora,
-  Debian, Ubuntu and Arch container and checks krdpc starts, then publishes a
-  pre-release `v<version>-beta.<n>` (n counts up) with the files and the changelog's
-  `[Unreleased]` notes.
+- **Beta.** On GitHub: Actions, **Release**, **Run workflow**, branch `dev`. The
+  title is required and must be the exact tag, `v<version>-beta.<n>` (n is one above
+  the last beta of that version); with any other title the run stops before it builds
+  and says which one it wants. It builds the `.rpm`, `.deb` and Arch package, installs
+  each in a clean Fedora, Debian, Ubuntu and Arch container and checks krdpc starts,
+  then publishes a pre-release with the files and the changelog's `[Unreleased]` notes.
 - **Stable.** Bump the version and move `[Unreleased]` into a dated section on `dev`,
   open the pull request into `main` and merge it. The workflow then makes a **draft**
   release `v<version>` with the files attached. Check it, paste the release notes in,

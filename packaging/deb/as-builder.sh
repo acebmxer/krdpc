@@ -13,8 +13,9 @@ stage="$HOME/stage"
 
 install -d "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/lib/python3/dist-packages" \
     "$stage/usr/share/applications" "$stage/usr/share/icons/hicolor/scalable/apps" \
-    "$stage/usr/share/doc/krdpc"
+    "$stage/usr/share/doc/krdpc" "$stage/usr/lib/krdpc/libdecor"
 cp -r "$src/src/krdpc" "$stage/usr/lib/python3/dist-packages/krdpc"
+install -m 0755 /work/plugin/libdecor-cairo.so "$stage/usr/lib/krdpc/libdecor/libdecor-cairo.so"
 install -m 0755 "$src/packaging/deb/krdpc.launcher" "$stage/usr/bin/krdpc"
 install -m 0644 "$src/data/krdpc.desktop" "$stage/usr/share/applications/krdpc.desktop"
 install -m 0644 "$src/src/krdpc/krdpc.svg" "$stage/usr/share/icons/hicolor/scalable/apps/krdpc.svg"
@@ -23,7 +24,7 @@ install -m 0644 "$src/LICENSE" "$stage/usr/share/doc/krdpc/copyright"
 gzip -9n -c "$src/CHANGELOG.md" >"$stage/usr/share/doc/krdpc/CHANGELOG.md.gz"
 chmod 0644 "$stage/usr/share/doc/krdpc/CHANGELOG.md.gz"
 find "$stage" -type d -exec chmod 0755 {} +
-find "$stage/usr/lib" -type f -exec chmod 0644 {} +
+find "$stage/usr/lib/python3" -type f -exec chmod 0644 {} +
 
 (cd "$stage" && find . -type f ! -path './DEBIAN/*' -printf '%P\0' | xargs -0 md5sum >DEBIAN/md5sums)
 size=$(du -sk --exclude=DEBIAN "$stage" | cut -f1)

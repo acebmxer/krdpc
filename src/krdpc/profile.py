@@ -10,9 +10,10 @@ PROTOCOL = "RDP"
 # Every choice list is (stored value, label shown in the edit dialog). The first
 # entry is not necessarily the default; the default is the field's own.
 CHOICES: dict[str, tuple[tuple[str, str], ...]] = {
+    # The edit dialog lists its preset sizes between these two; they are stored as "fixed".
     "resolution_mode": (
         ("dynamic", "Follow the window size"),
-        ("fixed", "Fixed size"),
+        ("fixed", "Custom"),
     ),
     "color_depth": (
         ("auto", "Automatic"),

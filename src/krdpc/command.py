@@ -10,6 +10,14 @@ class CommandError(ValueError):
     """A profile that cannot be turned into a command; the message is for the user."""
 
 
+# Scales the picture to the window. A size after it means different things: FreeRDP's SDL client
+# takes it as the remote desktop's resolution and /size as the window's size; xfreerdp the other
+# way round, but it then opens the window at the resolution anyway (3.34).
+SCALE_OPTION = "/smart-sizing"
+
+# How the picture and the window fit each other, in the ways xfreerdp accepts them.
+_FIT_OPTIONS = ("/smart-sizing", "+smart-sizing", "/dynamic-resolution", "+dynamic-resolution")
+
 # What each quality level turns off or on. xfreerdp options verified against 3.33.1.
 _QUALITY = {
     "poor": ["-wallpaper", "-themes", "-fonts"],
@@ -23,6 +31,15 @@ _SOUND = {
     "local": ["/audio-mode:redirect", "/sound"],
     "remote": ["/audio-mode:server"],
 }
+
+
+def scales_picture(profile: Profile, extra: list[str]) -> bool:
+    """True if the remote desktop keeps the chosen resolution, scaled to the window."""
+    return (
+        profile.resolution_mode == "fixed"
+        and not profile.multimon
+        and not any(arg.startswith(_FIT_OPTIONS) for arg in extra)
+    )
 
 
 def build_command(
@@ -43,6 +60,11 @@ def build_command(
         if secret and ("\n" in secret or "\r" in secret):
             raise CommandError("A password cannot contain a line break.")
 
+    try:
+        extra = shlex.split(profile.extra_arguments)
+    except ValueError as error:
+        raise CommandError(f"The extra arguments are not valid: {error}.") from None
+
     args = [executable, f"/v:{profile.server.strip()}", f"/t:{profile.name}"]
     if profile.username:
         args.append(f"/u:{profile.username}")
@@ -57,7 +79,14 @@ def build_command(
         args.append("+workarea")
     if profile.resolution_mode == "fixed":
         args.append(f"/size:{profile.resolution_width}x{profile.resolution_height}")
-    else:
+    # A chosen size is the remote desktop's resolution, and stays that whatever size the window
+    # is: the picture is scaled to the window. /size alone would lock the window to that size
+    # (#35), and with /dynamic-resolution the remote desktop would follow the window. Several
+    # monitors set the resolution themselves. xfreerdp refuses the two options together, so
+    # one in the extra arguments replaces ours.
+    if scales_picture(profile, extra):
+        args.append(SCALE_OPTION)
+    elif not any(arg.startswith(_FIT_OPTIONS) for arg in extra):
         args.append("/dynamic-resolution")
     if profile.multimon:
         args.append("+multimon")
@@ -99,11 +128,7 @@ def build_command(
     if profile.program:
         args.append(f"/shell:{profile.program}")
 
-    if profile.extra_arguments.strip():
-        try:
-            args += shlex.split(profile.extra_arguments)
-        except ValueError as error:
-            raise CommandError(f"The extra arguments are not valid: {error}.") from None
+    args += extra
     if any(("\n" in arg or "\r" in arg) for arg in args):
         raise CommandError("A setting contains a line break, which xfreerdp cannot take.")
     return args

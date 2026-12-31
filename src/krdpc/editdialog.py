@@ -25,6 +25,29 @@ from krdpc.profile import CHOICES, STORED_FIELDS, Profile, validate
 
 _LOCK_FIELD = "locked"
 
+# The resolution list's entries around the preset sizes (see CHOICES).
+_FOLLOW_WINDOW = "dynamic"
+_CUSTOM_SIZE = "fixed"
+
+# The sizes offered in the resolution list, smallest first. Any other is "Custom".
+_PRESET_SIZES = (
+    (1024, 768),
+    (1280, 720),
+    (1280, 800),
+    (1280, 1024),
+    (1366, 768),
+    (1440, 900),
+    (1600, 900),
+    (1680, 1050),
+    (1920, 1080),
+    (1920, 1200),
+    (2560, 1080),
+    (2560, 1440),
+    (2560, 1600),
+    (3440, 1440),
+    (3840, 2160),
+)
+
 
 class EditDialog(QDialog):
     """Edit one profile. `profile()` returns the result; nothing is saved here."""
@@ -33,7 +56,8 @@ class EditDialog(QDialog):
         super().__init__(parent)
         self._original = profile
         self.setWindowTitle(f"Edit {profile.name}" if profile.id else "New computer")
-        self.setMinimumWidth(480)
+        # No minimum width here: it would replace the one Qt works out from the contents,
+        # and a narrow window would then cut off the longest line (#32).
         self._widgets: dict[str, QWidget] = {}
 
         self._tabs = QTabWidget()
@@ -55,7 +79,7 @@ class EditDialog(QDialog):
         for field in STORED_FIELDS:
             if field.name in self._widgets:
                 _write(self._widgets[field.name], getattr(profile, field.name))
-        self._fixed_size_changed()
+        self._show_resolution(profile)
         self._apply_lock()
 
     # ---- tabs -------------------------------------------------------------
@@ -75,16 +99,22 @@ class EditDialog(QDialog):
             QCheckBox("Remember it in KDE Wallet (asked for when you connect)"),
         )
 
-        mode = _combo("resolution_mode")
-        mode.currentIndexChanged.connect(self._fixed_size_changed)
+        self._resolution = _combo("resolution_mode")
+        for row, size in enumerate(_PRESET_SIZES, start=1):
+            self._resolution.insertItem(row, "{} × {}".format(*size), _size_key(*size))
+        self._resolution.setMaxVisibleItems(self._resolution.count())
+        self._resolution.currentIndexChanged.connect(self._resolution_changed)
         width, height = _spin(1, 16384), _spin(1, 16384)
         self._widgets["resolution_width"], self._widgets["resolution_height"] = width, height
-        self._widgets["resolution_mode"] = mode
+        self._custom_size = QWidget()
+        custom_row = QHBoxLayout(self._custom_size)
+        custom_row.setContentsMargins(0, 0, 0, 0)
+        custom_row.addWidget(width)
+        custom_row.addWidget(QLabel("×"))
+        custom_row.addWidget(height)
         size_row = QHBoxLayout()
-        size_row.addWidget(mode, 1)
-        size_row.addWidget(width)
-        size_row.addWidget(QLabel("×"))
-        size_row.addWidget(height)
+        size_row.addWidget(self._resolution, 1)
+        size_row.addWidget(self._custom_size)
         form.addRow("Resolution", size_row)
 
         self._add(form, "Colour depth", "color_depth", _combo("color_depth"))
@@ -168,10 +198,25 @@ class EditDialog(QDialog):
         self._widgets[field] = widget
         form.addRow(label, widget)
 
-    def _fixed_size_changed(self) -> None:
-        fixed = _read(self._widgets["resolution_mode"]) == "fixed"
-        self._widgets["resolution_width"].setEnabled(fixed and not self._locked())
-        self._widgets["resolution_height"].setEnabled(fixed and not self._locked())
+    def _show_resolution(self, profile: Profile) -> None:
+        """Pick the list entry for the profile's size; one not in the list is custom."""
+        key = _FOLLOW_WINDOW
+        if profile.resolution_mode == "fixed":
+            key = _size_key(profile.resolution_width, profile.resolution_height)
+        index = self._resolution.findData(key)
+        self._resolution.setCurrentIndex(
+            index if index >= 0 else self._resolution.findData(_CUSTOM_SIZE)
+        )
+        self._resolution_changed()
+
+    def _resolution_changed(self) -> None:
+        """Show the size boxes for a custom size only, starting from the last size picked."""
+        key = self._resolution.currentData()
+        for size in _PRESET_SIZES:
+            if key == _size_key(*size):
+                _write(self._widgets["resolution_width"], size[0])
+                _write(self._widgets["resolution_height"], size[1])
+        self._custom_size.setVisible(key == _CUSTOM_SIZE)
 
     def _locked(self) -> bool:
         return bool(_read(self._widgets[_LOCK_FIELD]))
@@ -182,8 +227,7 @@ class EditDialog(QDialog):
         for name, widget in self._widgets.items():
             if name != _LOCK_FIELD:
                 widget.setEnabled(not locked)
-        if not locked:
-            self._fixed_size_changed()
+        self._resolution.setEnabled(not locked)
 
     def _browse_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choose a folder to share")
@@ -193,6 +237,8 @@ class EditDialog(QDialog):
     def profile(self) -> Profile:
         """The profile as the dialog now shows it, with the original's id and last use."""
         values = {name: _read(widget) for name, widget in self._widgets.items()}
+        follows = self._resolution.currentData() == _FOLLOW_WINDOW
+        values["resolution_mode"] = _FOLLOW_WINDOW if follows else _CUSTOM_SIZE
         return dataclasses.replace(self._original, **values)
 
     def accept(self) -> None:
@@ -215,6 +261,10 @@ def _combo(field: str) -> QComboBox:
     for value, label in CHOICES[field]:
         box.addItem(label, value)
     return box
+
+
+def _size_key(width: int, height: int) -> str:
+    return f"{width}x{height}"
 
 
 def _spin(low: int, high: int, zero_text: str = "") -> QSpinBox:

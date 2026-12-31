@@ -1,28 +1,38 @@
 """Starting FreeRDP (`xfreerdp`, or its SDL client without X11) and reporting how it ended."""
 
 import os
+import platform
 import re
 import shlex
 import shutil
 import socket
+import subprocess
 import sys
 import time
 from collections import deque
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-from krdpc.certificate import parse_certificate
-from krdpc.command import CommandError, build_command
+from krdpc.certificate import CertificateInfo, parse_certificate
+from krdpc.command import CommandError, build_command, scales_picture
 from krdpc.profile import Profile
 from krdpc.sessionwindow import (
     SDL_LOG_OPTION,
+    SdlWindowEvents,
     SessionWindow,
+    chooses_size,
     is_debug_line,
     layout_size,
+    opening_window,
+    place_session_window,
     read_session_window,
     sdl_log_arguments,
+    sdl_opening_arguments,
+    trimmed_to_screen,
     window_arguments,
+    window_to_restore,
 )
 from krdpc.store import ProfileStore
 
@@ -78,6 +88,8 @@ _USAGE_BANNER = re.compile(r"^\S+ - A Free Remote Desktop Protocol Implementatio
 # cancel and is still reported.
 _WINDOW_CLOSED_CODE = 145
 _NETWORK_DISCONNECT = "client_auto_reconnect_ex]: Network disconnect!"
+# xfreerdp asks this on its input and, with no one to answer, waits until it is stopped.
+_TRUST_PROMPT = "Do you trust the above certificate?"
 
 # Exit codes for a refused sign-in: a remembered password that gets one is forgotten.
 LOGIN_REFUSED_CODES = frozenset({132, 134, 154, 155})
@@ -107,39 +119,86 @@ SDL_NAMES = ("sdl-freerdp3", "sdl-freerdp")
 # remote desktop window does not need the GPU.
 _WSL_SDL_ENVIRONMENT = {"LIBGL_ALWAYS_SOFTWARE": "1"}
 
+# The SDL client's window frame comes from libdecor, which draws a drop shadow around the
+# window. Under WSL, WSLg never removes the shadow's Windows window when the window is
+# maximized or resized, so a dark band stays behind (#28). The packages carry libdecor's own
+# "cairo" frame with the shadow painted almost invisible (packaging/libdecor), and
+# LIBDECOR_PLUGIN_DIR makes the SDL client use it. The file is built for x86_64, so it is
+# used only there; elsewhere the normal frame stays.
+#
+# The same frame maximizes the window whose title `_MAXIMIZE_VARIABLE` names: the SDL client has
+# no option that does, and a window merely as large as a maximized one does not fit (#37).
+WINDOW_FRAME_DIRECTORY = "/usr/lib/krdpc/libdecor"
+_MAXIMIZE_VARIABLE = "KRDPC_MAXIMIZE"
+# With `+workarea` the client takes the whole screen as the size to un-maximize to, which cuts the
+# bottom off (#38). The frame gives the window this size then: "<width>x<height> <title>". Opening
+# at that size and maximizing at once is no way around it: a window that follows the size is
+# locked until the remote computer is ready, and the display server ends a client that is then
+# maximized at another size than the screen's.
+_RESTORE_VARIABLE = "KRDPC_RESTORE"
+
+# The first FreeRDP whose SDL client takes a window size apart from the resolution. For an older
+# one (Debian 13 has 3.15) the same options would change the resolution.
+_SDL_WINDOW_SIZE_SINCE = (3, 23)
+_VERSION = re.compile(r"FreeRDP version (\d+)\.(\d+)")
+
+
+def sdl_takes_window_size(executable: str) -> bool:
+    """True if this SDL client can open a window at another size than the resolution."""
+    try:
+        answer = subprocess.run(
+            [executable, "/version"],
+            check=False,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    found = _VERSION.search(answer.stdout + answer.stderr)
+    return bool(found) and (int(found[1]), int(found[2])) >= _SDL_WINDOW_SIZE_SINCE
+
+
+def wsl_sdl_environment(
+    directory: str = WINDOW_FRAME_DIRECTORY, machine: str = ""
+) -> dict[str, str]:
+    """The environment variables the SDL client needs under WSL (see above)."""
+    environment = dict(_WSL_SDL_ENVIRONMENT)
+    frame = os.path.join(directory, "libdecor-cairo.so")
+    if (machine or platform.machine()) == "x86_64" and os.path.isfile(frame):
+        environment["LIBDECOR_PLUGIN_DIR"] = directory
+    return environment
+
 
 def wsl_sdl_arguments(command: list[str], profile: Profile) -> list[str]:
-    """`command` changed so the SDL client's window works when WSL maximizes or resizes it.
+    """`command` changed so the SDL client's picture survives a resized or maximized window.
 
-    With a fixed size the SDL client locks its window to that size, yet Windows still
-    maximizes it, and WSL's display server then drops the client for drawing at the old size
-    ("xdg_surface buffer does not match the configured maximized state"). Scaling the picture
-    to the window (`/smart-sizing`) keeps the window resizable.
+    A remote screen that follows the window can get an odd size (1920x995 maximized), and so
+    can one with a custom resolution. An H.264 picture of odd height decodes one row short, and
+    FreeRDP 3.33 then throws every frame away ("avc420_decompress failure: -1015"): the window
+    stays black. The progressive codec has no such limit, and KDE's krdp falls back to it when
+    H.264 is not offered, so only it is offered (`/gfx:progressive`).
 
-    With "follow the window size" the remote screen takes the window's size, which can be odd
-    (1920x995 maximized). An H.264 picture of odd height decodes one row short, and FreeRDP
-    3.33 then throws every frame away ("avc420_decompress failure: -1015"): the window stays
-    black. The progressive codec has no such limit, and KDE's krdp falls back to it when H.264
-    is not offered, so only it is offered (`/gfx:progressive`).
-
-    Full screen is left alone (the screen's size is even), and so is any size or `/gfx` option
-    in the extra arguments.
+    Full screen is left alone (the screen's size is even), and so is a `/gfx` option in the
+    extra arguments.
     """
     if profile.fullscreen or profile.multimon:
         return command
     split = len(command) - len(_extra_arguments(profile))
     own, extra = command[:split], command[split:]
-    if profile.resolution_mode == "fixed":
-        option, chosen = "/smart-sizing", ("/smart-sizing", "/dynamic-resolution")
-    else:
-        option, chosen = "/gfx:progressive", ("/gfx", "-gfx", "+gfx")
-    if any(arg.startswith(chosen) for arg in extra):
+    if any(arg.startswith(("/gfx", "-gfx", "+gfx")) for arg in extra):
         return command
-    return [*own, option, *extra]
+    return [*own, "/gfx:progressive", *extra]
 
 
 def remembered_window_arguments(
-    command: list[str], profile: Profile, window: SessionWindow | None, sdl: bool = False
+    command: list[str],
+    profile: Profile,
+    window: SessionWindow | None,
+    sdl: bool,
+    screens: list[tuple[int, int]],
 ) -> list[str]:
     """`command` with the options that open the window as it was last left (before the extras).
 
@@ -148,7 +207,39 @@ def remembered_window_arguments(
     split = len(command) - len(_extra_arguments(profile))
     own, extra = command[:split], command[split:]
     log = sdl_log_arguments(extra) if sdl else []
-    return [*own, *window_arguments(profile, window, extra), *log, *extra]
+    return [*own, *window_arguments(profile, window, extra, screens), *log, *extra]
+
+
+def opening_window_arguments(
+    command: list[str], profile: Profile, window: SessionWindow, sdl: bool
+) -> list[str]:
+    """`command` changed to open `window` while the remote desktop has the chosen resolution.
+
+    Only the SDL client has options for its size; the launcher resizes xfreerdp's window."""
+    split = len(command) - len(_extra_arguments(profile))
+    own, extra = command[:split], command[split:]
+    if sdl:
+        own = sdl_opening_arguments(own, profile, window)
+    if window.maximized and "+workarea" not in own:
+        own.append("+workarea")  # under WSL the packaged window frame is told by this
+    return [*own, *extra]
+
+
+def follows_maximized(command: list[str], profile: Profile) -> bool:
+    """True if krdpc opens the window maximized, with the remote desktop following its size."""
+    extra = _extra_arguments(profile)
+    return (
+        "+workarea" in command[: len(command) - len(extra)]
+        and profile.resolution_mode != "fixed"
+        and not profile.multimon
+        and not chooses_size(extra)
+    )
+
+
+def _window_title(command: list[str]) -> str:
+    """The session window's title: the last `/t:` (or `/title:`) on the command line."""
+    titles = [a.partition(":")[2] for a in command if a.startswith(("/t:", "/title:"))]
+    return titles[-1] if titles else ""
 
 
 def _extra_arguments(profile: Profile) -> list[str]:
@@ -166,6 +257,7 @@ _NO_DISPLAY = (
     "package freerdp3-sdl), then try again."
 )
 _TAIL_LINES = 12
+_PLACING_SECONDS = 15  # how long after opening xfreerdp's window is given its size again
 _OUTPUT_LIMIT = 200_000  # characters of xfreerdp output kept, to find the certificate in
 
 
@@ -248,8 +340,23 @@ class _Run:
         self.started_at = time.monotonic()
         self.window: SessionWindow | None = None  # the last size seen while it ran
         self.watcher: QTimer | None = None
+        self.placer: QTimer | None = None
+        self.events = SdlWindowEvents()
         self.reads_sizes = False  # the SDL client was asked to log its window sizes
         self.unfinished = ""  # the start of a log line whose end has not arrived
+        self.certificate: CertificateInfo | None = None  # the one it stopped to ask about
+        self.resized: SessionWindow | None = None  # the last size the user gave it, not maximized
+        self._opened: SessionWindow | None = None
+
+    def saw(self, window: SessionWindow) -> None:
+        """Note how the session window is now."""
+        self.window = window
+        if window.maximized or (self.placer is not None and self.placer.isActive()):
+            return  # not a size from the user
+        if self._opened is None:
+            self._opened = window
+        if self.resized is not None or window != self._opened:
+            self.resized = window
 
 
 class Launcher(QObject):
@@ -277,6 +384,9 @@ class Launcher(QObject):
         recall_window: Callable[[Profile], SessionWindow | None] = lambda _profile: None,
         remember_window: Callable[[Profile, SessionWindow], None] = lambda _profile, _window: None,
         read_window: Callable[[int], SessionWindow | None] = read_session_window,
+        place_window: Callable[[int, SessionWindow], object] = place_session_window,
+        screens: Callable[[], list[tuple[int, int, float]]] = list,
+        sdl_takes_window_size: Callable[[str], bool] = sdl_takes_window_size,
     ) -> None:
         """`has_x11_display` decides between xfreerdp and the SDL client, and `under_wsl`
         whether the SDL client needs software rendering and the options of
@@ -284,7 +394,14 @@ class Launcher(QObject):
 
         While `remembering_windows()` is true, an xfreerdp window's size is read as the session
         runs (`read_window`, given the process id), handed to `remember_window` when it ends and
-        asked back from `recall_window` for the next connection."""
+        asked back from `recall_window` for the next connection.
+
+        `place_window`, also given the process id, sizes and maximizes an xfreerdp window whose
+        picture is scaled, which xfreerdp cannot do.
+
+        `screens` gives the width, height and scale of each screen, the main one first. A
+        window opened at a chosen resolution is kept within them. `sdl_takes_window_size` says
+        whether the SDL client at this path can open one at another size than the resolution."""
         super().__init__(parent)
         self._store = store
         self._find = find_executable
@@ -294,6 +411,9 @@ class Launcher(QObject):
         self._recall_window = recall_window
         self._remember_window = remember_window
         self._read_window = read_window
+        self._place_window = place_window
+        self._screens = screens
+        self._sdl_takes_window_size = sdl_takes_window_size
         self._runs: list[_Run] = []
         self._stopping = False
 
@@ -330,25 +450,56 @@ class Launcher(QObject):
         sdl = os.path.basename(executable) in SDL_NAMES
         if sdl and self._under_wsl():
             command = wsl_sdl_arguments(command, profile)
+        remembered = None
+        screens = self._screen_sizes(sdl)
         if self._remembering_windows():
-            command = remembered_window_arguments(
-                command, profile, self._recall_window(profile), sdl
-            )
+            remembered = self._recall_window(profile)
+            command = remembered_window_arguments(command, profile, remembered, sdl, screens)
+        window = self._opening_window(profile, remembered, sdl)
+        if window is not None and (not sdl or self._sdl_takes_window_size(executable)):
+            command = opening_window_arguments(command, profile, window, sdl)
+        restored = None
+        if follows_maximized(command, profile):
+            restored = window_to_restore(remembered, screens)
+            if not sdl:
+                window = replace(restored, maximized=True)
+        elif not sdl and window_arguments(profile, remembered, _extra_arguments(profile), screens):
+            window = remembered
         if profile.before_command:
-            self._run_before(profile, command)
+            self._run_before(profile, command, window, restored)
         else:
-            self._start(profile, command)
+            self._start(profile, command, window, restored)
+
+    def _opening_window(
+        self, profile: Profile, remembered: SessionWindow | None, sdl: bool
+    ) -> SessionWindow | None:
+        """`opening_window` for the screens there are, in the units of the FreeRDP program."""
+        extra = _extra_arguments(profile)
+        return opening_window(profile, remembered, extra, self._screen_sizes(sdl))
+
+    def _screen_sizes(self, sdl: bool) -> list[tuple[int, int]]:
+        # An X11 window is sized in the screen's own pixels, the SDL client's in scaled ones.
+        return [
+            (w, h) if sdl else (round(w * scale), round(h * scale))
+            for w, h, scale in self._screens()
+        ]
 
     # ---- the before command ----------------------------------------------
 
-    def _run_before(self, profile: Profile, command: list[str]) -> None:
+    def _run_before(
+        self,
+        profile: Profile,
+        command: list[str],
+        window: SessionWindow | None,
+        restored: SessionWindow | None,
+    ) -> None:
         process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
 
         def done(code: int, status: QProcess.ExitStatus) -> None:
             output = bytes(process.readAll()).decode(errors="replace").strip()
             if status == QProcess.ExitStatus.NormalExit and code == 0:
-                self._start(profile, command)
+                self._start(profile, command, window, restored)
             else:
                 self.failed.emit(
                     profile.id,
@@ -360,17 +511,36 @@ class Launcher(QObject):
 
     # ---- FreeRDP ----------------------------------------------------------
 
-    def _start(self, profile: Profile, command: list[str]) -> None:
+    def _start(
+        self,
+        profile: Profile,
+        command: list[str],
+        window: SessionWindow | None,
+        restored: SessionWindow | None,
+    ) -> None:
+        """Run FreeRDP. `window` is what xfreerdp's window is made once it is open, or None;
+        `restored` is what the packaged frame makes of a maximized one of the SDL client when it
+        is un-maximized, or None."""
         process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         if os.path.basename(command[0]) in SDL_NAMES and self._under_wsl():
             environment = QProcessEnvironment.systemEnvironment()
-            for name, value in _WSL_SDL_ENVIRONMENT.items():
+            for name, value in wsl_sdl_environment().items():
                 if not environment.contains(name):  # a value the user set is kept
                     environment.insert(name, value)
+            if "+workarea" in command:
+                environment.insert(_MAXIMIZE_VARIABLE, _window_title(command))
+            if restored is not None:
+                size = f"{restored.width}x{restored.height}"
+                environment.insert(_RESTORE_VARIABLE, f"{size} {_window_title(command)}")
             process.setProcessEnvironment(environment)
         run = _Run(profile, process)
         run.reads_sizes = SDL_LOG_OPTION in command
+        if run.reads_sizes:
+            # FreeRDP prints warnings and errors apart from its debug lines. Read as one they
+            # end up inside each other, and a size line cut that way is lost.
+            process.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
+            process.readyReadStandardError.connect(lambda: self._read(run))
         process.readyRead.connect(lambda: self._read(run))
         process.finished.connect(lambda code, status: self._finished(run, code, status))
         process.errorOccurred.connect(lambda error: self._error(run, error))
@@ -380,8 +550,11 @@ class Launcher(QObject):
         if process.waitForStarted(5000):
             process.write(("\n".join(command[1:]) + "\n").encode())
             process.closeWriteChannel()
-            if os.path.basename(command[0]) not in SDL_NAMES and self._remembering_windows():
-                self._watch_window(run)
+            if os.path.basename(command[0]) not in SDL_NAMES:
+                if self._remembering_windows():
+                    self._watch_window(run)
+                if window is not None:
+                    self._place_when_open(run, window)
             try:
                 self._store.touch_last_used(profile.id)
             except (KeyError, OSError, ValueError):
@@ -394,12 +567,68 @@ class Launcher(QObject):
         def look() -> None:
             window = self._read_window(run.process.processId())
             if window is not None:
-                run.window = window
+                run.saw(window)
 
         run.watcher = QTimer(self)
         run.watcher.setInterval(500)
         run.watcher.timeout.connect(look)
         run.watcher.start()
+
+    def _place_when_open(self, run: _Run, window: SessionWindow) -> None:
+        """Give the session window its size, or maximize it, once it is there.
+
+        While it scales the picture, xfreerdp opens the window at the remote desktop's
+        resolution whatever its options say, and ignores `+workarea`. It also gives the window
+        that size once more when the session starts, so this goes on for a while, but never
+        against a size the user gives it. For a computer that follows the window size,
+        `+workarea` only makes the window as large as the screen, not maximized (#39).
+
+        KDE's window manager maximizes a new window that is as large as the screen, and makes up
+        a size to go back to. That is undone when it was so from the start."""
+        size = window.width, window.height
+        its_own = set()  # the sizes xfreerdp gives the window
+        resolution = run.profile.resolution_width, run.profile.resolution_height
+        fixed = run.profile.resolution_mode == "fixed"
+        if fixed:
+            its_own.add(resolution)
+        if size in its_own and not window.maximized:
+            return
+        until = 0.0
+        by_desktop = False  # maximized by the desktop when it opened, not by the user
+        last = size
+
+        def attempt() -> None:
+            nonlocal until, by_desktop, last
+            now = self._read_window(run.process.processId())
+            if now is None:
+                return  # not open yet, or in full screen
+            if not until:
+                until = time.monotonic() + _PLACING_SECONDS
+                its_own.add((now.width, now.height))  # a desktop may have kept it on the screen
+                by_desktop = now.maximized
+            if by_desktop and now.maximized and time.monotonic() <= until:
+                self._place_window(run.process.processId(), window)
+                by_desktop = not window.maximized  # else it is maximized again right away
+                return
+            by_desktop = False
+            opened_at = now.width, now.height
+            if (
+                fixed
+                and opened_at not in {size, *its_own}
+                and last in {size, *its_own}  # a user's drag is seen on its way there
+                and trimmed_to_screen(opened_at, resolution, self._screen_sizes(sdl=False))
+            ):
+                its_own.add(opened_at)
+            last = opened_at
+            if time.monotonic() > until or now.maximized or opened_at not in {size, *its_own}:
+                run.placer.stop()
+            elif window.maximized or opened_at != size:
+                self._place_window(run.process.processId(), window)
+
+        run.placer = QTimer(self)
+        run.placer.setInterval(200)
+        run.placer.timeout.connect(attempt)
+        run.placer.start()
 
     def _take_sizes(self, run: _Run, text: str) -> str:
         """`text` without the debug lines the SDL client prints, noting the window sizes in them.
@@ -414,17 +643,39 @@ class Launcher(QObject):
         for line in lines:
             if not is_debug_line(line):
                 kept.append(line)
-            elif (size := layout_size(line)) is not None:
-                run.window = size
+                continue
+            run.events.read(line)
+            window = run.events.window()
+            if window is None:
+                # An older FreeRDP logs only this: under WSL a window as wide as a screen counts
+                # as maximized, which is all there is to tell it by.
+                window = layout_size(line)
+                widths = [width for width, _height, _scale in self._screens()]
+                if window is not None and self._under_wsl() and window.width in widths:
+                    window = replace(window, maximized=True)
+            elif run.events.fullscreen and self._reopens_maximized(run.profile):
+                window = replace(window, maximized=True)
+            if window is not None:
+                run.saw(window)
         return "".join(kept)
+
+    def _reopens_maximized(self, profile: Profile) -> bool:
+        """True if a window closed in full screen opens maximized: under WSL, when it follows the
+        window size. With a chosen resolution it opens as it was before full screen."""
+        return self._under_wsl() and not scales_picture(profile, _extra_arguments(profile))
 
     def _read(self, run: _Run) -> None:
         text = bytes(run.process.readAll()).decode(errors="replace")
         if run.reads_sizes:
             text = self._take_sizes(run, text)
+            text += bytes(run.process.readAllStandardError()).decode(errors="replace")
         sys.stdout.write(text)
         sys.stdout.flush()
         run.text = (run.text + text)[-_OUTPUT_LIMIT:]
+        if run.certificate is None and _TRUST_PROMPT in run.text:
+            run.certificate = parse_certificate(run.text)
+            if run.certificate is not None:
+                run.process.terminate()  # nobody can answer it there: krdpc asks instead
         *lines, run.partial = (run.partial + text).split("\n")
         run.tail.extend(line for line in lines if line.strip())
 
@@ -440,14 +691,20 @@ class Launcher(QObject):
         if run in self._runs:
             self._runs.remove(run)
         profile = run.profile
-        if run.watcher is not None:
-            run.watcher.stop()
+        for timer in (run.watcher, run.placer):
+            if timer is not None:
+                timer.stop()
         if run.window is not None:
+            if run.window.maximized and run.resized is not None:
+                self._remember_window(profile, run.resized)  # the size to un-maximize to
             self._remember_window(profile, run.window)
         if profile.after_command:
             QProcess.startDetached("/bin/sh", ["-c", profile.after_command])
         if self._stopping:
             self.ended.emit(profile.id)
+            return
+        if run.certificate is not None:
+            self.certificate_untrusted.emit(profile.id, run.certificate)
             return
         details = "\n".join(run.tail)
         refused = code in LOGIN_REFUSED_CODES

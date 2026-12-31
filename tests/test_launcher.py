@@ -2,9 +2,11 @@ import time
 
 import pytest
 from PySide6.QtCore import QCoreApplication
+from test_certificate import CHANGED_OUTPUT
 
-from krdpc.launcher import Launcher, explain_exit
+from krdpc.launcher import Launcher, explain_exit, sdl_takes_window_size
 from krdpc.profile import Profile
+from krdpc.sessionwindow import SessionWindow
 
 
 def wait_for(condition, seconds=10):
@@ -125,6 +127,19 @@ def test_an_untrusted_certificate_is_reported_instead_of_a_failure(qapp, store, 
     wait_for(lambda: events["certificates"])
     assert events["certificates"][0].thumbprint == "abcdef0123456789" * 4
     assert events["failed"] == []
+
+
+def test_a_certificate_question_nobody_can_answer_is_asked_by_krdpc(qapp, store, tmp_path, events):
+    # xfreerdp 3.34 prints the question and then waits, never exiting by itself.
+    body = (
+        f"cat <<'EOF'\n{CHANGED_OUTPUT}Do you trust the above certificate? (Y/T/N) \nEOF\nsleep 30"
+    )
+    launcher = make_launcher(store, lambda _n: fake_xfreerdp(tmp_path, body), events)
+    launcher.connect_to(saved(store))
+    wait_for(lambda: events["certificates"], seconds=5)
+    assert events["certificates"][0].changed is True
+    wait_for(lambda: launcher.active_count() == 0, seconds=5)
+    assert events["failed"] == [] and events["ended"] == []
 
 
 def test_a_refused_sign_in_is_reported(qapp, store, tmp_path, events):
@@ -512,6 +527,7 @@ def run_and_read_arguments(store, tmp_path, events, name, under_wsl, has_x11, **
         find_executable={name: str(script)}.get,
         has_x11_display=lambda: has_x11,
         under_wsl=lambda: under_wsl,
+        sdl_takes_window_size=lambda _path: True,
     )
     launcher.ended.connect(events["ended"].append)
     launcher.connect_to(saved(store, **profile))
@@ -519,13 +535,14 @@ def run_and_read_arguments(store, tmp_path, events, name, under_wsl, has_x11, **
     return (tmp_path / "stdin").read_text().split("\n")
 
 
-def test_sdl_client_under_wsl_with_a_fixed_size_scales(qapp, store, tmp_path, events):
-    """WSL drops the SDL client when its fixed-size window is maximized (#16)."""
+def test_sdl_client_under_wsl_with_a_chosen_size_keeps_it(qapp, store, tmp_path, events):
+    """WSL drops the SDL client when a window locked to its size is maximized (#16, #35)."""
     args = run_and_read_arguments(
         store, tmp_path, events, "sdl-freerdp", True, False, resolution_mode="fixed"
     )
-    assert "/size:1920x1080" in args
-    assert "/smart-sizing" in args
+    assert "/smart-sizing:1920x1080" in args  # the SDL client's resolution
+    assert "/gfx:progressive" in args
+    assert "/dynamic-resolution" not in args
 
 
 def test_sdl_client_under_wsl_following_the_window_still_resizes(qapp, store, tmp_path, events):
@@ -560,7 +577,6 @@ def test_sdl_client_under_wsl_in_full_screen_is_left_alone(
     args = run_and_read_arguments(
         store, tmp_path, events, "sdl-freerdp", True, False, resolution_mode=mode, **setting
     )
-    assert "/smart-sizing" not in args
     assert "/gfx:progressive" not in args
 
 
@@ -582,7 +598,7 @@ def test_sdl_client_under_wsl_keeps_a_size_option_the_user_chose(
     assert args[-2] == extra  # last before the closing newline
 
 
-def test_sdl_client_under_wsl_puts_scaling_before_the_extra_arguments(
+def test_sdl_client_under_wsl_puts_its_option_before_the_extra_arguments(
     qapp, store, tmp_path, events
 ):
     args = run_and_read_arguments(
@@ -595,7 +611,7 @@ def test_sdl_client_under_wsl_puts_scaling_before_the_extra_arguments(
         resolution_mode="fixed",
         extra_arguments="/log-level:WARN",
     )
-    assert args[-3:-1] == ["/smart-sizing", "/log-level:WARN"]
+    assert args[-3:-1] == ["/gfx:progressive", "/log-level:WARN"]
 
 
 @pytest.mark.parametrize(
@@ -612,5 +628,267 @@ def test_options_are_unchanged_elsewhere(
     args = run_and_read_arguments(
         store, tmp_path, events, name, under_wsl, has_x11, resolution_mode=mode
     )
-    assert "/smart-sizing" not in args
     assert "/gfx:progressive" not in args
+
+
+def test_wsl_sdl_environment_uses_the_packaged_window_frame(tmp_path):
+    """The frame without the shadow is used under WSL when the package carries it (#28)."""
+    from krdpc.launcher import wsl_sdl_environment
+
+    (tmp_path / "libdecor-cairo.so").write_bytes(b"")
+    got = wsl_sdl_environment(str(tmp_path), "x86_64")
+    assert got["LIBDECOR_PLUGIN_DIR"] == str(tmp_path)
+    assert got["LIBGL_ALWAYS_SOFTWARE"] == "1"
+
+
+def test_wsl_sdl_environment_skips_the_window_frame_when_it_cannot_load(tmp_path):
+    """No file (a source install) or another processor type: the normal frame stays."""
+    from krdpc.launcher import wsl_sdl_environment
+
+    assert "LIBDECOR_PLUGIN_DIR" not in wsl_sdl_environment(str(tmp_path), "x86_64")
+    (tmp_path / "libdecor-cairo.so").write_bytes(b"")
+    assert "LIBDECOR_PLUGIN_DIR" not in wsl_sdl_environment(str(tmp_path), "aarch64")
+
+
+def test_a_plugin_directory_the_user_set_is_kept(qapp, store, tmp_path, events, monkeypatch):
+    from krdpc import launcher
+
+    (tmp_path / "libdecor-cairo.so").write_bytes(b"")
+    monkeypatch.setattr(launcher, "WINDOW_FRAME_DIRECTORY", str(tmp_path))
+    monkeypatch.setattr(launcher.platform, "machine", lambda: "x86_64")
+    monkeypatch.setenv("LIBDECOR_PLUGIN_DIR", "/somewhere/else")
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(
+        f'#!/bin/sh\ncat > /dev/null\necho "$LIBDECOR_PLUGIN_DIR" > "{tmp_path}/dir"\n'
+    )
+    script.chmod(0o755)
+    runner = Launcher(
+        store,
+        find_executable={"sdl-freerdp": str(script)}.get,
+        has_x11_display=lambda: False,
+        under_wsl=lambda: True,
+    )
+    runner.ended.connect(events["ended"].append)
+    runner.connect_to(saved(store))
+    wait_for(lambda: events["ended"])
+    assert (tmp_path / "dir").read_text().strip() == "/somewhere/else"
+
+
+@pytest.mark.parametrize(
+    ("under_wsl", "workarea", "expected"),
+    [(True, True, "Dev"), (True, False, ""), (False, True, "")],
+)
+def test_the_packaged_frame_is_asked_to_maximize_only_under_wsl(
+    qapp, store, tmp_path, events, monkeypatch, under_wsl, workarea, expected
+):
+    """A computer that opens maximized tells the window frame to maximize it (#37)."""
+    monkeypatch.delenv("KRDPC_MAXIMIZE", raising=False)
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(f'#!/bin/sh\ncat > /dev/null\necho "$KRDPC_MAXIMIZE" > "{tmp_path}/max"\n')
+    script.chmod(0o755)
+    runner = Launcher(
+        store,
+        find_executable={"sdl-freerdp": str(script)}.get,
+        has_x11_display=lambda: False,
+        under_wsl=lambda: under_wsl,
+    )
+    runner.ended.connect(events["ended"].append)
+    runner.connect_to(saved(store, maximize=workarea))
+    wait_for(lambda: events["ended"])
+    assert (tmp_path / "max").read_text().strip() == expected
+
+
+@pytest.mark.parametrize(
+    ("width", "under_wsl", "maximized"),
+    [(1920, True, True), (1222, True, False), (1920, False, False)],
+)
+def test_an_sdl_window_as_wide_as_the_screen_is_remembered_as_maximized(
+    qapp, store, tmp_path, events, width, under_wsl, maximized
+):
+    """FreeRDP before 3.22 logs only a size, so the screen's width says it was maximized (#37)."""
+    line = (
+        f"[DEBUG][disp] - [disp_send_display_control_monitor_layout_pdu]: 0: Flags W/H={width}x1008"
+    )
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(f"#!/bin/sh\ncat > /dev/null\necho '{line}'\n")
+    script.chmod(0o755)
+    kept = []
+    runner = Launcher(
+        store,
+        find_executable={"sdl-freerdp": str(script)}.get,
+        has_x11_display=lambda: False,
+        under_wsl=lambda: under_wsl,
+        remembering_windows=lambda: True,
+        remember_window=lambda _profile, window: kept.append(window),
+        screens=lambda: [(1920, 1080, 1.0)],
+    )
+    runner.ended.connect(events["ended"].append)
+    runner.connect_to(saved(store))
+    wait_for(lambda: events["ended"])
+    assert kept == [SessionWindow(width, 1008, maximized)]
+
+
+def placing(store, tmp_path, events, windows, **settings):
+    """The windows xfreerdp's was asked to become, when it is seen as each of `windows` in turn."""
+    asked = []
+    views = iter(windows)
+    launcher = Launcher(
+        store,
+        find_executable=lambda _name: fake_xfreerdp(tmp_path, "sleep 2"),
+        read_window=lambda _pid: next(views, windows[-1]),
+        place_window=lambda _pid, window: asked.append(window),
+        screens=lambda: [(1920, 1080, 1.0)],
+    )
+    launcher.ended.connect(events["ended"].append)
+    launcher.connect_to(saved(store, **settings))
+    wait_for(lambda: events["ended"])
+    return asked
+
+
+FULL_SIZE, FITTED = SessionWindow(1920, 1080), SessionWindow(1728, 972)
+
+
+def test_an_xfreerdp_window_is_given_its_size_until_it_keeps_it(qapp, store, tmp_path, events):
+    """xfreerdp sizes the window to the resolution when it opens and again a little later (#38)."""
+    windows = [None, FULL_SIZE, FITTED, FULL_SIZE, FITTED]
+    asked = placing(store, tmp_path, events, windows, resolution_mode="fixed")
+    assert asked == [FITTED, FITTED]
+
+
+def test_an_xfreerdp_window_the_user_resizes_is_left_alone(qapp, store, tmp_path, events):
+    windows = [FULL_SIZE, SessionWindow(1000, 700), FULL_SIZE]
+    asked = placing(store, tmp_path, events, windows, resolution_mode="fixed")
+    assert asked == [FITTED]
+
+
+def test_an_xfreerdp_window_is_maximized_once_open(qapp, store, tmp_path, events):
+    """xfreerdp ignores +workarea while it scales the picture (#35)."""
+    windows = [None, FULL_SIZE, SessionWindow(1920, 1050, maximized=True), FITTED]
+    asked = placing(store, tmp_path, events, windows, resolution_mode="fixed", maximize=True)
+    assert asked == [SessionWindow(1728, 972, maximized=True)]
+
+
+def test_a_window_the_desktop_maximizes_on_opening_gets_its_size(qapp, store, tmp_path, events):
+    """KDE maximizes a new window as large as the screen (#39)."""
+    maximized = SessionWindow(1920, 1052, maximized=True)
+    windows = [None, maximized, maximized, FITTED, maximized, FITTED]
+    asked = placing(store, tmp_path, events, windows, resolution_mode="fixed")
+    assert asked == [FITTED, FITTED]  # and the user's maximizing later is left alone
+
+
+def test_the_resolution_trimmed_by_the_desktop_is_not_the_users_size(qapp, store, tmp_path, events):
+    """xfreerdp asks for the resolution again, and KDE makes that fit on the screen (#39)."""
+    trimmed = SessionWindow(1912, 1044)
+    windows = [SessionWindow(1920, 1052, maximized=True), FITTED, trimmed, FITTED]
+    asked = placing(store, tmp_path, events, windows, resolution_mode="fixed")
+    assert asked == [FITTED, FITTED]
+    windows = [FITTED, SessionWindow(1800, 1000), trimmed]  # dragged there
+    assert placing(store, tmp_path, events, windows, resolution_mode="fixed") == []
+
+
+def test_a_window_the_desktop_maximizes_is_still_given_the_size_to_go_back_to(
+    qapp, store, tmp_path, events
+):
+    maximized = SessionWindow(1920, 1052, maximized=True)
+    asked = placing(store, tmp_path, events, [maximized], resolution_mode="fixed", maximize=True)
+    assert asked == [SessionWindow(1728, 972, maximized=True)]
+
+
+@pytest.mark.parametrize(
+    ("settings", "remembered", "restored"),
+    [
+        ({}, SessionWindow(1358, 835, maximized=True), (1358, 835)),
+        ({}, SessionWindow(0, 0, maximized=True), (1024, 768)),  # never resized
+        ({}, SessionWindow(1920, 1080, maximized=True), (1024, 768)),  # does not fit
+        ({"maximize": True}, None, (1024, 768)),
+    ],
+)
+def test_an_xfreerdp_window_that_follows_the_size_is_maximized_once_open(
+    qapp, store, tmp_path, events, settings, remembered, restored
+):
+    """+workarea only makes it as large as the screen (#39)."""
+    asked, kept = [], []
+    maximized = SessionWindow(1920, 1050, maximized=True)
+    launcher = Launcher(
+        store,
+        find_executable=lambda _name: fake_xfreerdp(tmp_path, "sleep 2"),
+        read_window=lambda _pid: maximized if asked else FULL_SIZE,
+        place_window=lambda _pid, window: asked.append(window),
+        remembering_windows=lambda: True,
+        recall_window=lambda _profile: remembered,
+        remember_window=lambda _profile, window: kept.append(window),
+        screens=lambda: [(1920, 1080, 1.0)],
+    )
+    launcher.ended.connect(events["ended"].append)
+    launcher.connect_to(saved(store, **settings))
+    wait_for(lambda: events["ended"])
+    assert asked == [SessionWindow(*restored, maximized=True)]
+    assert kept == [maximized]  # the size it opened at is not one to go back to
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"resolution_mode": "fixed", "resolution_width": 1280, "resolution_height": 720},
+        {"resolution_mode": "fixed", "fullscreen": True},
+        {"maximize": True, "extra_arguments": "/size:800x600"},
+        {},
+    ],
+)
+def test_other_xfreerdp_windows_are_left_alone(qapp, store, tmp_path, events, settings):
+    assert placing(store, tmp_path, events, [FULL_SIZE], **settings) == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "able"),
+    [
+        ("This is FreeRDP version 3.34.2 (3.34.2)", True),
+        ("This is FreeRDP version 3.23.0 (n/a)", True),
+        ("This is FreeRDP version 3.15.0 (n/a)", False),
+        ("something else", False),
+    ],
+)
+def test_which_sdl_clients_take_a_window_size(tmp_path, answer, able):
+    """An older one would change the remote desktop's resolution instead (#38)."""
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(f'#!/bin/sh\n[ "$1" = /version ] && echo "{answer}"\n')
+    script.chmod(0o755)
+    assert sdl_takes_window_size(str(script)) is able
+    assert not sdl_takes_window_size(str(tmp_path / "missing"))
+
+
+@pytest.mark.parametrize(
+    ("settings", "remembered", "expected"),
+    [
+        ({}, SessionWindow(1358, 835, maximized=True), "1358x835 Dev"),
+        ({}, SessionWindow(0, 0, maximized=True), "1024x768 Dev"),  # never resized
+        ({}, SessionWindow(1920, 1080, maximized=True), "1024x768 Dev"),  # does not fit
+        ({"maximize": True}, None, "1024x768 Dev"),
+        ({}, SessionWindow(1358, 835), ""),
+        ({"resolution_mode": "fixed"}, SessionWindow(1358, 835, maximized=True), ""),
+        ({"extra_arguments": "+workarea"}, None, ""),
+    ],
+)
+@pytest.mark.parametrize("under_wsl", [True, False])
+def test_the_packaged_frame_is_told_the_size_to_unmaximize_to(
+    qapp, store, tmp_path, events, monkeypatch, settings, remembered, expected, under_wsl
+):
+    """By itself it would become as large as the whole screen (#38)."""
+    monkeypatch.delenv("KRDPC_RESTORE", raising=False)
+    script = tmp_path / "sdl-freerdp"
+    script.write_text(f'#!/bin/sh\ncat > /dev/null\necho "$KRDPC_RESTORE" > "{tmp_path}/size"\n')
+    script.chmod(0o755)
+    runner = Launcher(
+        store,
+        find_executable={"sdl-freerdp": str(script)}.get,
+        has_x11_display=lambda: False,
+        under_wsl=lambda: under_wsl,
+        remembering_windows=lambda: True,
+        recall_window=lambda _profile: remembered,
+        screens=lambda: [(1920, 1080, 1.0)],
+        sdl_takes_window_size=lambda _path: True,
+    )
+    runner.ended.connect(events["ended"].append)
+    runner.connect_to(saved(store, **settings))
+    wait_for(lambda: events["ended"])
+    assert (tmp_path / "size").read_text().strip() == (expected if under_wsl else "")

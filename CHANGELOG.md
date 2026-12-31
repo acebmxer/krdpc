@@ -10,6 +10,71 @@ one with FreeRDP's `xfreerdp`.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
+**A fix release.** A resolution picked for a computer now stays the remote desktop's resolution
+at any window size, session windows reopen the way you left them, and a computer whose
+certificate changed asks instead of hanging. Upgrading: no changes needed; krdpc 0.1.1 and the
+0.1.2 betas offer this release as an update.
+
+### Fixed
+
+- **The window size forgotten when a resolution is picked.** The session window opened at the size
+  of the picked resolution every time, and with one as big as the screen the bottom of the remote
+  desktop was cut off. It now reopens at the size you left it, or maximized, and the remote desktop
+  stays at the picked resolution. A window that would not fit on the screen opens smaller, in the
+  same shape. A window closed in full screen reopens at the size it had before, and one enlarged by
+  hand to fill the screen reopens at that size instead of maximized (#38).
+- **A maximized window reopening unmaximized.** With **Follow the window size**, a session window
+  closed while maximized reopened as large as the screen but not maximized, and could cut off the
+  bottom of the remote desktop from then on. It now reopens maximized, and un-maximizing it gives
+  the size it had before, or 1024 × 768 if it never had another. A remembered size that does not
+  fit on the screen is no longer used. On KDE, which maximizes every new window as large as the
+  screen, the window now also opens as it was left (#39).
+- **The window too big after un-maximizing under WSL.** With **Follow the window size**, a window
+  that opened maximized became as large as the screen when it was un-maximized, with the bottom cut
+  off. It now goes back to the size it had before, or to 1024 × 768 if it never had another
+  (x86_64 packages) (#38).
+- **A title bar too short under WSL.** With a resolution picked, the title bar kept its old width
+  when the window was maximized, without its buttons (x86_64 packages) (#38).
+- **A maximized window under WSL reopening too big for the screen.** A session window closed
+  while maximized opened again as an ordinary window of that size, with the bottom of the remote
+  desktop off the screen. It now opens maximized, and so does a computer set to open maximized
+  (x86_64 packages) (#37).
+- **The session window locked to the chosen resolution.** With a resolution picked for a computer,
+  its window could not be resized or maximized. The window now resizes, maximizes and goes full
+  screen like any other, while the remote desktop stays at the chosen resolution and its picture is
+  scaled to the window. With **Use several monitors** the monitors set the resolution, and
+  **Follow the window size** works as before (#35).
+- **Dark button icons on a dark window without KDE.** Without a KDE desktop (for example under
+  WSL), with **Colours** set to Dark, the icons on Save, Cancel and the other buttons of krdpc's
+  windows were dark on dark. krdpc now uses Breeze's light icons on dark colours (#34).
+- **Black toolbar icons on a dark window.** With **Colours** set to Dark in Preferences on a
+  light desktop, the icons at the top of the main window and in its menus stayed black. They now
+  change with the colours, at start and while krdpc is running (#33).
+- **The "Remember it in KDE Wallet" line cut off in the edit window.** The window could be made
+  narrower than its contents, so the end of the longest line was missing. It now stays wide enough
+  for every line, also with a larger font (#32).
+- **The resolution had to be typed in.** Resolution in the edit window is now one list: follow the
+  window size, the common screen sizes from 1024 × 768 to 3840 × 2160, or **Custom** for any other
+  size. The width and height boxes only show for Custom. Saved computers keep their size (#31).
+- **A computer with a new certificate failing to connect, with no question asked.** When a
+  computer's certificate changed since the last visit, or with FreeRDP 3.34 even for a first visit,
+  `xfreerdp` printed its "Do you trust the above certificate?" question and waited for an answer
+  krdpc could not give, so the connection hung until closed. krdpc now notices the question,
+  stops that attempt and shows its own "Untrusted certificate" box, with a warning when the
+  certificate differs from the one seen before. Choosing "Trust and connect" saves the new
+  certificate for that computer and connects (#30).
+- **A dark band left behind after maximizing the session window under WSL.** With FreeRDP's SDL
+  client, a darker strip about 24 pixels wide stayed at the top and right of the picture, at the
+  window's old position and size. It is the window frame's drop shadow, which WSLg never removes.
+  The packages now carry a copy of the window frame (libdecor's own, without the visible shadow),
+  and krdpc uses it for the session window under WSL on x86_64. The title bar and its buttons,
+  and resizing at the edges, work as before (#28).
+- **A release build failing when Docker Hub is briefly down.** Building and smoke-testing the
+  packages now retries the download of the distro image up to five times instead of failing on
+  the first error (#29).
+
 ## [0.1.1] - 2026-11-28
 
 **A fix release.** krdpc now remembers the session window's size, installing an update is

@@ -12,10 +12,14 @@ in `hicolor`, which has none of these icons; an installed theme fills the gaps.
 from PySide6.QtCore import QFile, QSize
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 
+from krdpc import theme
+
 SIZES = (16, 22, 32, 48)
 
 # Icon themes that have krdpc's icons, tried in this order when the desktop names none.
 FALLBACK_THEMES = ("breeze", "Adwaita")
+# The same on dark colours: Breeze has a second set, with light icons.
+DARK_FALLBACK_THEMES = ("breeze-dark", *FALLBACK_THEMES)
 
 
 def installed_theme(names=FALLBACK_THEMES) -> str:
@@ -31,11 +35,12 @@ def fill_missing_icons() -> None:
     """Take icons the desktop's theme lacks from an installed theme (Breeze, then Adwaita).
 
     Only Qt's fallback theme changes, so the desktop's own icon theme still comes first.
-    A fallback the desktop already set (anything but hicolor) is kept.
+    A fallback the desktop already set (anything but hicolor or Breeze) is kept. Called
+    again when the colours change, to pick the Breeze set that can be seen on them.
     """
-    if QIcon.fallbackThemeName() not in ("", "hicolor"):
+    if QIcon.fallbackThemeName() not in ("", "hicolor", "breeze", "breeze-dark"):
         return
-    name = installed_theme()
+    name = installed_theme(DARK_FALLBACK_THEMES if theme.is_dark() else FALLBACK_THEMES)
     if name:
         QIcon.setFallbackThemeName(name)
 

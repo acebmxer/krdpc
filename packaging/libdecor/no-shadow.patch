@@ -1,0 +1,179 @@
+diff --git a/src/plugins/cairo/libdecor-cairo.c b/src/plugins/cairo/libdecor-cairo.c
+index 5978d43..4fb1909 100644
+--- a/src/plugins/cairo/libdecor-cairo.c
++++ b/src/plugins/cairo/libdecor-cairo.c
+@@ -24,6 +24,9 @@
+  * SOFTWARE.
+  */
+ 
++#ifndef _GNU_SOURCE
++#define _GNU_SOURCE /* krdpc: RTLD_DEFAULT */
++#endif
+ #include "config.h"
+ 
+ #include <linux/input.h>
+@@ -33,6 +36,8 @@
+ #include <sys/mman.h>
+ #include <unistd.h>
+ #include <stdio.h>
++#include <stdlib.h>
++#include <dlfcn.h>
+ #include <errno.h>
+ #include <limits.h>
+ #include <wayland-cursor.h>
+@@ -53,14 +58,14 @@ static const size_t BUTTON_WIDTH = 32;
+ static const size_t SYM_DIM = 14;
+ 
+ static const uint32_t COL_TITLE = 0xFF080706;
+-static const uint32_t COL_TITLE_INACT = 0xFF303030;
+-static const uint32_t COL_BUTTON_MIN = 0xFFFFBB00;
+-static const uint32_t COL_BUTTON_MAX = 0xFF238823;
+-static const uint32_t COL_BUTTON_CLOSE = 0xFFFB6542;
+-static const uint32_t COL_BUTTON_INACT = 0xFF404040;
++static const uint32_t COL_TITLE_INACT = 0xFF080706;
++static const uint32_t COL_BUTTON_MIN = 0xFF3A3A3A;
++static const uint32_t COL_BUTTON_MAX = 0xFF3A3A3A;
++static const uint32_t COL_BUTTON_CLOSE = 0xFF3A3A3A;
++static const uint32_t COL_BUTTON_INACT = 0xFF3A3A3A;
+ static const uint32_t COL_SYM = 0xFFF4F4EF;
+-static const uint32_t COL_SYM_ACT = 0xFF20322A;
+-static const uint32_t COL_SYM_INACT = 0xFF909090;
++static const uint32_t COL_SYM_ACT = 0xFFF4F4EF;
++static const uint32_t COL_SYM_INACT = 0xFFF4F4EF;
+ 
+ static const uint32_t DOUBLE_CLICK_TIME_MS = 400;
+ 
+@@ -1253,7 +1258,14 @@ draw_component_content(struct libdecor_frame_cairo *frame_cairo,
+ 	case NONE:
+ 		break;
+ 	case SHADOW:
+-		if (frame_cairo->decoration_type != DECORATION_TYPE_TILED)
++		/* krdpc: an almost invisible strip instead of the shadow: WSLg leaves a stale
++		 * copy of the shadow behind, and Windows ignores fully transparent pixels,
++		 * which would remove the grab area for resizing. */
++		if (frame_cairo->decoration_type != DECORATION_TYPE_TILED) {
++			cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.012);
++			cairo_paint(cr);
++		}
++		if (0)
+ 			render_shadow(cr,
+ 				      frame_cairo->shadow_blur,
+ 				      -(int)SHADOW_MARGIN/2,
+@@ -1602,10 +1614,12 @@ draw_border_component(struct libdecor_frame_cairo *frame_cairo,
+ 		wl_surface_set_buffer_scale(border_component->server.wl_surface,
+ 					    buffer->scale);
+ 		buffer->in_use = true;
+-		wl_surface_commit(border_component->server.wl_surface);
++		/* krdpc: damage before the commit. After it, the damage only counts for the next
++		 * commit, and the new part of a widened title bar stays unpainted. */
+ 		wl_surface_damage_buffer(border_component->server.wl_surface, 0, 0,
+ 					 component_width * scale,
+ 					 component_height * scale);
++		wl_surface_commit(border_component->server.wl_surface);
+ 		wl_subsurface_set_position(border_component->server.wl_subsurface,
+ 					   component_x, component_y);
+ 		break;
+@@ -1698,6 +1712,72 @@ window_state_to_decoration_type(enum libdecor_window_state window_state)
+ 		return DECORATION_TYPE_ALL;
+ }
+ 
++/* krdpc: KRDPC_RESTORE is "<width>x<height> <title>": the size the window with that title gets when
++ * it is first un-maximized. The SDL client opens a window that krdpc wants maximized as large as
++ * the whole screen and would go back to that, with its bottom off the screen. The client's own
++ * SDL resizes the window, so that it knows. */
++static int restore_width, restore_height;
++static const char *restore_title;
++
++static void
++resize_restored(void *data, struct wl_callback *callback, uint32_t serial)
++{
++	void **(*get_windows)(int *) =
++		(void **(*)(int *)) dlsym(RTLD_DEFAULT, "SDL_GetWindows");
++	const char *(*get_title)(void *) =
++		(const char *(*)(void *)) dlsym(RTLD_DEFAULT, "SDL_GetWindowTitle");
++	bool (*set_size)(void *, int, int) =
++		(bool (*)(void *, int, int)) dlsym(RTLD_DEFAULT, "SDL_SetWindowSize");
++	void (*release)(void *) = (void (*)(void *)) dlsym(RTLD_DEFAULT, "SDL_free");
++	void **windows;
++	int i;
++
++	wl_callback_destroy(callback);
++	if (!get_windows || !get_title || !set_size || !release)
++		return;
++	windows = get_windows(NULL);
++	for (i = 0; windows && windows[i]; i++) {
++		const char *title = get_title(windows[i]);
++
++		if (title && strcmp(title, restore_title) == 0)
++			set_size(windows[i], restore_width, restore_height);
++	}
++	release(windows);
++}
++
++static const struct wl_callback_listener resize_restored_listener = {
++	resize_restored
++};
++
++/* Once: after that the client remembers the size itself. */
++static void
++watch_restore(struct libdecor_plugin_cairo *plugin_cairo, struct libdecor_frame *frame)
++{
++	static bool was_maximized, done;
++	const char *wanted = getenv("KRDPC_RESTORE");
++	const char *title = libdecor_frame_get_title(frame);
++	enum libdecor_window_state state = libdecor_frame_get_window_state(frame);
++	int title_start = 0;
++
++	if (done || !wanted || !title ||
++	    sscanf(wanted, "%dx%d %n", &restore_width, &restore_height, &title_start) != 2 ||
++	    title_start == 0 || restore_width <= 0 || restore_height <= 0)
++		return;
++	restore_title = wanted + title_start;
++	if (strcmp(restore_title, title) != 0)
++		return;
++	if (state & LIBDECOR_WINDOW_STATE_MAXIMIZED) {
++		was_maximized = true;
++	} else if (was_maximized && !(state & LIBDECOR_WINDOW_STATE_FULLSCREEN)) {
++		/* Not from here: the client is still handling the change. */
++		struct wl_callback *callback =
++			wl_display_sync(libdecor_get_wl_display(plugin_cairo->context));
++
++		done = true;
++		wl_callback_add_listener(callback, &resize_restored_listener, NULL);
++	}
++}
++
+ static void
+ libdecor_plugin_cairo_frame_commit(struct libdecor_plugin *plugin,
+ 				   struct libdecor_frame *frame,
+@@ -1713,6 +1793,20 @@ libdecor_plugin_cairo_frame_commit(struct libdecor_plugin *plugin,
+ 	enum decoration_type old_decoration_type;
+ 	enum decoration_type new_decoration_type;
+ 
++	/* krdpc: the SDL client cannot open a window maximized, and under WSL an ordinary
++	 * window of that size does not fit on the screen, so krdpc asks for it here, naming
++	 * the session window by its title (the client's other windows stay as they are).
++	 * Once: after that the window is the user's to restore. */
++	static bool maximize_done;
++	const char *maximize_title = getenv("KRDPC_MAXIMIZE");
++	const char *frame_title = libdecor_frame_get_title(frame);
++	if (!maximize_done && maximize_title && frame_title &&
++	    strcmp(maximize_title, frame_title) == 0) {
++		maximize_done = true;
++		libdecor_frame_set_maximized(frame);
++	}
++	watch_restore((struct libdecor_plugin_cairo *) plugin, frame);
++
+ 	old_window_state = frame_cairo->window_state;
+ 	new_window_state = libdecor_frame_get_window_state(frame);
+ 
+@@ -1736,6 +1830,9 @@ libdecor_plugin_cairo_frame_commit(struct libdecor_plugin *plugin,
+ 	frame_cairo->window_state = new_window_state;
+ 
+ 	draw_decoration(frame_cairo);
++	/* krdpc: the title bar only shows with the window's next picture, and a remote desktop
++	 * that keeps its resolution sends none. This makes the client paint once more. */
++	libdecor_frame_toplevel_commit(frame);
+ }
+ 
+ static void

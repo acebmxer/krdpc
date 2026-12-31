@@ -2,19 +2,30 @@
 
 [![CI](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml/badge.svg)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/releases)
-[![Python](https://img.shields.io/badge/python-3-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Version](https://img.shields.io/github/v/release/acebmxer/krdpc?label=version&color=brightgreen)](https://github.com/acebmxer/krdpc/releases/latest)
+[![Last commit](https://img.shields.io/github/last-commit/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/commits)
+[![Issues](https://img.shields.io/github/issues/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/issues)
+[![Stars](https://img.shields.io/github/stars/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/stargazers)
+[![Forks](https://img.shields.io/github/forks/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/forks)
+[![Unique cloners](https://img.shields.io/badge/unique%20cloners-29-brightgreen)](https://github.com/acebmxer/krdpc/graphs/traffic)
+[![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Qt for Python](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![KDE Plasma](https://img.shields.io/badge/KDE-Plasma-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
 [![FreeRDP](https://img.shields.io/badge/FreeRDP-xfreerdp-informational)](https://www.freerdp.com/)
-[![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey?logo=linux&logoColor=white)](#requirements)
+[![Platform: Linux](https://img.shields.io/badge/platform-linux-333333?logo=linux&logoColor=white)](#requirements)
+[![Tests](https://img.shields.io/badge/tests-425%20unit-informational)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
+[![Lint: Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](ruff.toml)
+
+**Website:** [krdpc.pozzatech.com](https://krdpc.pozzatech.com/)
 
 The client that krdp lacks: a native KDE desktop app that keeps a list of your
 remote computers and opens each one with FreeRDP's `xfreerdp`. It is laid out
 and behaves like Remmina's main window, but it is built with Qt and follows your
 KDE theme.
 
-**Status:** version 0.1.1 is the latest release. Install it from a package for your
+![The main window in the dark theme: eight saved computers with their group, labels, server and when each was last used](docs/images/main-dark.png)
+
+**Status:** version 0.1.2 is the latest release. Install it from a package for your
 distribution (below), or from a clone of this repository.
 
 ## Why
@@ -29,13 +40,14 @@ type the address and options every time. krdpc adds that screen and nothing else
   protocol and last used.
 - Search the list as you type.
 - Add, edit, duplicate and delete entries in a tabbed dialog (basic, advanced,
-  behaviour, notes) covering the usual RDP options: user and domain, resolution,
-  colour depth, sound, clipboard, shared folders, gateway, security and more.
+  behaviour, notes) covering the usual RDP options: user and domain, resolution
+  (a list of common sizes, or your own), colour depth, sound, clipboard, shared
+  folders, gateway, security and more.
 - Connect with a double-click or the Connect button: krdpc starts `xfreerdp` with
-  the saved options, and dynamic resolution if you want it, so the desktop
-  follows the window size.
+  the saved options. The remote desktop keeps the resolution you chose, scaled to
+  the window at any size, or follows the window when you resize or maximize it.
 - Reopen each session window at the size you left it, or maximized (under WSL, where
-  FreeRDP's SDL client is used, at the same size rather than maximized).
+  FreeRDP's SDL client is used, maximizing again needs an x86_64 package of krdpc).
 - Ask for the password when you connect, or remember it in KDE Wallet if you tick
   the box. The password is never written into the profile file or put on the
   `xfreerdp` command line.
@@ -49,6 +61,17 @@ type the address and options every time. krdpc adds that screen and nothing else
 - Show a plain error if `xfreerdp` is missing or exits with an error.
 - Update itself: when a newer release is out, krdpc offers to download and install
   it, with an option to include beta versions.
+
+## Screenshots
+
+Taken with made-up computers.
+
+| | |
+| --- | --- |
+| ![The Basic tab of the edit window in the dark theme, with the resolution set to 1920 × 1080](docs/images/edit-basic-dark.png) | ![The Advanced tab of the edit window in the light theme](docs/images/edit-advanced-light.png) |
+| Editing a computer: the Basic tab | The Advanced tab: security, gateway, network and more (light theme) |
+| ![The main window in the light theme](docs/images/main-light.png) | ![The Preferences window in the dark theme](docs/images/preferences-dark.png) |
+| The main window in the light theme | Preferences |
 
 ## What it does not do
 
@@ -151,10 +174,8 @@ passwords stay in KDE Wallet under the name `krdpc`; remove them there.
   through Xwayland). Under WSL, WSL's X11 display can stop, and restarting WSL
   does not always bring it back. krdpc then uses FreeRDP's SDL client, which
   works on Wayland: install `freerdp` (Fedora, Arch) or `freerdp3-sdl` (Debian,
-  Ubuntu). Under WSL a computer set to a fixed size is scaled to fit its window,
-  so it can be maximized, and one set to follow the window size gets its picture
-  in FreeRDP's progressive format instead of H.264, which goes black at some
-  window sizes.
+  Ubuntu). Under WSL krdpc asks for the picture in FreeRDP's progressive format
+  instead of H.264, which goes black at some window sizes.
 - **The password is asked every time.** The wallet may be locked or missing.
   krdpc says so in the status bar and asks instead. A refused sign-in also makes
   krdpc forget the saved password.
@@ -201,5 +222,11 @@ The first release, 0.1.0, is out. What is still to do is on the
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests target `dev`. To report a
-security problem, see [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Pull requests target `dev`. Bugs and
+ideas go in the [issues](https://github.com/acebmxer/krdpc/issues); to
+report a security problem, see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

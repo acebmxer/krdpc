@@ -55,6 +55,7 @@ tar -C "$root" \
     -C "$work/stamp" "krdpc-$version/src/krdpc/_package.py"
 chmod 644 "$work/krdpc-$version.tar.gz"
 
+"$root/scripts/pull_image.sh" "$engine" "$image"
 "$engine" run --rm --security-opt label=disable \
     -v "$work":/work:rw -v "$root/packaging":/packaging:ro -v "$out":/out:rw \
     -e VERSION="$version" -e BETA="$beta" \

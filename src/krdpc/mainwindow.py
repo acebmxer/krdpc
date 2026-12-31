@@ -7,6 +7,7 @@ from collections import deque
 from contextlib import contextmanager
 
 from PySide6.QtCore import (
+    QEvent,
     QModelIndex,
     QPoint,
     QProcess,
@@ -16,7 +17,14 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QStandardItem, QStandardItemModel
+from PySide6.QtGui import (
+    QAction,
+    QGuiApplication,
+    QIcon,
+    QKeySequence,
+    QStandardItem,
+    QStandardItemModel,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -39,7 +47,7 @@ from PySide6.QtWidgets import (
 from krdpc import autostart, theme, updates
 from krdpc.certificate import CertificateInfo, format_thumbprint
 from krdpc.editdialog import EditDialog
-from krdpc.icons import symbolic_icon
+from krdpc.icons import fill_missing_icons, symbolic_icon
 from krdpc.launcher import Launcher, running_under_wsl, x11_display_available
 from krdpc.passworddialog import PasswordDialog
 from krdpc.passwords import PasswordStore, PasswordStoreError, gateway_key, password_key
@@ -115,6 +123,8 @@ class MainWindow(QMainWindow):
         self._tray: QSystemTrayIcon | None = None
         self._tray_toggle: QAction | None = None
         self._quitting = False
+        # Everything with a one-colour icon, and the icon's name and fallback name.
+        self._icons: list[tuple[QAction | QToolButton, str, str]] = []
         self._passwords = passwords or PasswordStore()
         self._updater = updater or Updater(self, lambda: self._preferences.include_betas)
         self._updater.restart_requested.connect(self.restart)
@@ -132,6 +142,10 @@ class MainWindow(QMainWindow):
             remember_window=lambda profile, window: self._preferences_store.save_session_window(
                 profile.id, window
             ),
+            screens=lambda: [
+                (s.geometry().width(), s.geometry().height(), s.devicePixelRatio())
+                for s in QGuiApplication.screens()
+            ],
         )
         self._launcher.started.connect(self._connection_started)
         self._launcher.failed.connect(self._show_failure)
@@ -210,7 +224,8 @@ class MainWindow(QMainWindow):
 
     def _make_actions(self) -> None:
         def action(text: str, icon: str, shortcut=None, slot=None) -> QAction:
-            made = QAction(symbolic_icon(icon, self.palette()), text, self)
+            made = QAction(text, self)
+            self._icons.append((made, icon, ""))
             if shortcut is not None:
                 made.setShortcut(QKeySequence(shortcut))
             if slot is not None:
@@ -261,18 +276,37 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(self.quit_action)
         button = QToolButton()
-        icon = symbolic_icon("open-menu", self.palette(), fallback="application-menu")
-        if icon.isNull():
+        self._icons.append((button, "open-menu", "application-menu"))
+        self._paint_icons()
+        # The desktop draws the tray menu in its own colours, which are the ones in use until
+        # the Colours setting is applied, so that menu keeps these.
+        self._tray_icons = (self.new_action.icon(), self.quit_action.icon())
+        if button.icon().isNull():
             # No icon theme has one: a word, so the button is never an empty square.
             button.setText("Menu")
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        else:
-            button.setIcon(icon)
         button.setToolTip("Main menu")
         button.setMenu(menu)
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         bar.addWidget(button)
         self.addToolBar(bar)
+
+    def _paint_icons(self) -> None:
+        """Paint the one-colour icons in the text colour krdpc uses now.
+
+        The other windows' button icons come from the icon theme, so that has to match too.
+        """
+        fill_missing_icons()
+        # Not self.palette(): a window that was never shown still has the old colours.
+        palette = QApplication.palette()
+        for owner, name, fallback in self._icons:
+            owner.setIcon(symbolic_icon(name, palette, fallback=fallback))
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        # The desktop's own colours changed while krdpc follows them (#33).
+        if event.type() == QEvent.Type.PaletteChange:
+            self._paint_icons()
 
     # ---- the list --------------------------------------------------------
 
@@ -578,6 +612,7 @@ class MainWindow(QMainWindow):
 
     def _apply_preferences(self) -> None:
         theme.apply(self._preferences.theme)
+        self._paint_icons()
         pixels = self._preferences.icon_pixels()
         self._view.setIconSize(QSize(pixels, pixels))
         self._update_tray()
@@ -597,9 +632,10 @@ class MainWindow(QMainWindow):
             self._tray.setToolTip("krdpc")
             menu = QMenu(self)
             self._tray_toggle = menu.addAction("Show krdpc", self.toggle_window)
-            menu.addAction(self.new_action.icon(), "New computer", self._new_from_tray)
+            new_icon, quit_icon = self._tray_icons
+            menu.addAction(new_icon, "New computer", self._new_from_tray)
             menu.addSeparator()
-            menu.addAction(self.quit_action)
+            menu.addAction(quit_icon, self.quit_action.text(), self.quit_action.trigger)
             menu.aboutToShow.connect(self._update_tray_menu)
             self._tray.setContextMenu(menu)
             self._tray.activated.connect(self._tray_activated)

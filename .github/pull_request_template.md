@@ -4,7 +4,7 @@
 
 ## Why
 
-<!-- The problem behind the change. Link an issue if there is one. -->
+<!-- The problem behind the change. Link an issue if there is one (Fixes #N). -->
 
 ## Checklist
 
@@ -15,6 +15,7 @@ the state of the repository; leave the rest unticked with a note saying why.
 - [ ] `CHANGELOG.md` has an entry under `[Unreleased]` (skip for repository
       plumbing: CI config, templates, editor settings)
 - [ ] README and other documentation updated alongside the code
+- [ ] A test covers the fix (bug fixes)
 - [ ] `ruff check .` and `ruff format --check .` pass
 - [ ] `python -m pytest` passes
 
