@@ -10,6 +10,13 @@ one with FreeRDP's `xfreerdp`.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
+**A fix release.** A resolution picked for a computer now stays the remote desktop's resolution
+at any window size, session windows reopen the way you left them, and a computer whose
+certificate changed asks instead of hanging. Upgrading: no changes needed; krdpc 0.1.1 and the
+0.1.2 betas offer this release as an update.
+
 ### Fixed
 
 - **The window size forgotten when a resolution is picked.** The session window opened at the size

@@ -7,7 +7,7 @@
 [![Issues](https://img.shields.io/github/issues/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/issues)
 [![Stars](https://img.shields.io/github/stars/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/stargazers)
 [![Forks](https://img.shields.io/github/forks/acebmxer/krdpc)](https://github.com/acebmxer/krdpc/forks)
-[![Unique cloners](https://img.shields.io/badge/unique%20cloners-11-brightgreen)](https://github.com/acebmxer/krdpc/graphs/traffic)
+[![Unique cloners](https://img.shields.io/badge/unique%20cloners-29-brightgreen)](https://github.com/acebmxer/krdpc/graphs/traffic)
 [![Python](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Qt for Python](https://img.shields.io/badge/PySide6-Qt%206-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![KDE Plasma](https://img.shields.io/badge/KDE-Plasma-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
@@ -25,7 +25,7 @@ KDE theme.
 
 ![The main window in the dark theme: eight saved computers with their group, labels, server and when each was last used](docs/images/main-dark.png)
 
-**Status:** version 0.1.1 is the latest release. Install it from a package for your
+**Status:** version 0.1.2 is the latest release. Install it from a package for your
 distribution (below), or from a clone of this repository.
 
 ## Why
