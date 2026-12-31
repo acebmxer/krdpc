@@ -5,6 +5,9 @@ on:
     branches: [main, dev]
   pull_request:
   workflow_dispatch:
+  # A weakness can become known in a week without changes. Runs on main only.
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
