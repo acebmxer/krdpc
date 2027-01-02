@@ -16,7 +16,7 @@
 [![Tests](https://img.shields.io/badge/tests-425%20unit-informational)](https://github.com/acebmxer/krdpc/actions/workflows/ci.yml)
 [![Lint: Ruff](https://img.shields.io/badge/lint-ruff-D7FF64?logo=ruff&logoColor=black)](ruff.toml)
 
-**Website:** [krdpc.pozzatech.com](https://krdpc.pozzatech.com/)
+**Website:** [krdpc.org](https://krdpc.org/)
 
 The client that krdp lacks: a native KDE desktop app that keeps a list of your
 remote computers and opens each one with FreeRDP's `xfreerdp`. It is laid out
